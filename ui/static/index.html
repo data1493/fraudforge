@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FraudForge — App</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="mark">FF</span>
+        <div>
+          <h1>FraudForge</h1>
+          <p class="dek">Home</p>
+        </div>
+      </div>
+      <p class="lock-line">Operate from here — Your approval to send stays locked. Lawyer send only · locked here · 403</p>
+    </header>
+    <div class="banner" id="banner">
+      <span class="chip online" id="app-online">Checking…</span>
+      <span class="chip sales" id="banner-sales">No sales yet</span>
+      <span class="chip mute">Watch list · not send</span>
+      <span class="chip mute">Extra packs off</span>
+      <span class="chip mute">Closed · enforced</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="tab is-on" data-tab="home" role="tab">Home</button>
+      <button type="button" class="tab" data-tab="demo" role="tab">Demo</button>
+      <button type="button" class="tab" data-tab="builder" role="tab">Build package</button>
+      <button type="button" class="tab" data-tab="review" role="tab">Review</button>
+      <button type="button" class="tab" data-tab="commercial" role="tab">Commercial</button>
+      <button type="button" class="tab" data-tab="people" role="tab">People map</button>
+      <button type="button" class="tab" data-tab="ml" role="tab">ML desk</button>
+      <button type="button" class="tab" data-tab="search" data-room="case-search" role="tab">Case search</button>
+      <button type="button" class="tab" data-tab="watch" data-room="watch-list" role="tab">Watch list</button>
+      <button type="button" class="tab" data-tab="why" data-room="why-this-score" role="tab">Why this score</button>
+      <button type="button" class="tab" data-tab="enforce" data-room="enforcement-timeline" role="tab">Enforcement timeline</button>
+      <button type="button" class="tab" data-tab="workspaces" data-room="saved-workspaces" role="tab">Saved workspaces</button>
+      <button type="button" class="tab" data-tab="similar" data-room="similar-npis" role="tab">Similar NPIs</button>
+    </nav>
+
+    <section class="ops" id="ops-chrome" aria-label="Progress and artifacts">
+      <article class="glass">
+        <p class="kicker">One-click</p>
+        <div class="run-grid" id="one-click">
+          <div class="run-row">
+            <button type="button" class="btn cyan" data-run="demo" data-run-kind="ready">Demo ready</button>
+            <span class="chip status" data-chip="demo-ready">Ready</span>
+          </div>
+          <div class="run-row">
+            <button type="button" class="btn amber" data-run="demo" data-run-kind="bounce">Demo blocked</button>
+            <span class="chip status" data-chip="demo-bounce">Ready</span>
+          </div>
+          <div class="run-row">
+            <button type="button" class="btn cyan" data-run="builder" data-run-mode="ready">Build package</button>
+            <span class="chip status" data-chip="builder-ready">Ready</span>
+          </div>
+          <div class="run-row">
+            <button type="button" class="btn ghost" data-run="review">Review</button>
+            <span class="chip status" data-chip="review">Ready</span>
+          </div>
+          <div class="run-row">
+            <button type="button" class="btn ghost" data-run="commercial">Commercial</button>
+            <span class="chip status" data-chip="commercial">Ready</span>
+          </div>
+        </div>
+      </article>
+      <div class="grid two">
+        <article class="glass" id="progress-panel">
+          <p class="kicker">Progress</p>
+          <p class="lede">Ready | Running… | Done | Blocked</p>
+          <p class="empty" id="progress-empty">No runs yet</p>
+          <ul class="progress-list" id="progress-list" hidden></ul>
+        </article>
+        <article class="glass" id="artifacts-panel">
+          <p class="kicker">Artifacts</p>
+          <p class="empty" id="artifacts-empty">No artifacts yet</p>
+          <p class="empty" id="artifacts-help" hidden>Nothing landed</p>
+          <ul class="artifact-rows" id="artifact-list" hidden></ul>
+        </article>
+      </div>
+    </section>
+
+    <main>
+      <section id="panel-home" class="panel is-on" data-panel="home">
+        <div class="home-hero">
+          <h2 class="home-title">Home</h2>
+          <p class="lede">Run Demo, build a package, and review — no chat needed.</p>
+        </div>
+        <article class="glass" id="get-started">
+          <p class="kicker cyan">Get started</p>
+          <h2>Get started</h2>
+          <p class="lede" id="guide-lede">Follow these steps to run without chat.</p>
+          <ol class="guide" id="guide-steps">
+            <li>
+              <label><input type="checkbox" data-guide="1" /> <span class="n">1.</span> Clone the repo</label>
+              <pre class="cmd">git clone https://github.com/data1493/fraudforge.git
+cd fraudforge</pre>
+            </li>
+            <li>
+              <label><input type="checkbox" data-guide="2" /> <span class="n">2.</span> Install &amp; run</label>
+              <pre class="cmd">uvicorn ui.server:app --host 127.0.0.1 --port 8765</pre>
+            </li>
+            <li>
+              <label><input type="checkbox" data-guide="3" /> <span class="n">3.</span> Open Home</label>
+              <p class="empty">http://127.0.0.1:8765</p>
+            </li>
+            <li>
+              <label><input type="checkbox" data-guide="4" /> <span class="n">4.</span> Run Demo</label>
+              <p class="empty">ready vs blocked</p>
+            </li>
+            <li>
+              <label><input type="checkbox" data-guide="5" /> <span class="n">5.</span> Build package</label>
+              <p class="empty">then Review</p>
+            </li>
+            <li>
+              <label><input type="checkbox" data-guide="6" /> <span class="n">6.</span> Preview / download pack</label>
+              <p class="empty">Package ready</p>
+            </li>
+          </ol>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-jump="demo">Open Demo</button>
+            <button type="button" class="btn cyan" data-run="builder" data-run-mode="ready">Build package</button>
+            <button type="button" class="btn ghost" data-jump="review">Package ready</button>
+          </div>
+        </article>
+        <article class="glass" id="how-to-run">
+          <p class="kicker">How to run</p>
+          <h2>How to run</h2>
+          <p class="lede">Clone, make a venv, then run the app.</p>
+          <ol class="howto" id="howto-steps">
+            <li>
+              <span class="kicker">Clone</span>
+              <pre class="cmd">git clone https://github.com/data1493/fraudforge.git
+cd fraudforge</pre>
+            </li>
+            <li>
+              <span class="kicker">venv</span>
+              <pre class="cmd">python3.11 -m venv .venv
+source .venv/bin/activate</pre>
+            </li>
+            <li>
+              <span class="kicker">Install</span>
+              <pre class="cmd">pip install -r ui/requirements.txt</pre>
+            </li>
+            <li>
+              <span class="kicker">Run</span>
+              <pre class="cmd">uvicorn ui.server:app --host 127.0.0.1 --port 8765</pre>
+            </li>
+          </ol>
+        </article>
+        <article class="glass" id="diligence">
+          <p class="kicker amber">Diligence</p>
+          <h2>Diligence</h2>
+          <div class="banner" id="diligence-chips">
+            <span class="chip sales">No sales yet</span>
+            <span class="chip mute">Watch list · not send</span>
+            <span class="chip amber">UNKNOWN</span>
+          </div>
+          <p class="tiles-head" id="diligence-ghost">Not in this clone: tiles marked UNKNOWN need the private database or real sales data, which this public clone does not ship. Nothing is invented.</p>
+          <div class="grid tiles" id="diligence-tiles"></div>
+        </article>
+        <div class="grid three stat-trio" id="home-status">
+          <article class="glass">
+            <p class="kicker">App status</p>
+            <p class="stat-value cyan" id="home-online">Checking…</p>
+          </article>
+          <article class="glass">
+            <p class="kicker">Sales</p>
+            <p class="stat-value amber" id="home-sales">No sales yet</p>
+          </article>
+          <article class="glass">
+            <p class="kicker">Watch</p>
+            <p class="stat-value mute" id="home-watch">Watch list · not send</p>
+          </article>
+        </div>
+        <p class="kicker section-label">What’s ready</p>
+        <div class="grid three" id="ready-cards">
+          <article class="glass ready-card" data-ready="drafts">
+            <p class="kicker">Drafts</p>
+            <p class="ready-count" id="ready-drafts">—</p>
+            <p class="empty" id="ready-drafts-help">Nothing drafted yet</p>
+          </article>
+          <article class="glass ready-card" data-ready="review">
+            <p class="kicker">Ready for review</p>
+            <p class="ready-count" id="ready-review">—</p>
+            <p class="empty" id="ready-review-help">No packages waiting</p>
+          </article>
+          <article class="glass ready-card" data-ready="case">
+            <p class="kicker">Case data ready</p>
+            <p class="ready-count" id="ready-case">—</p>
+            <p class="empty" id="ready-case-help">No case data loaded</p>
+          </article>
+        </div>
+        <article class="glass">
+          <p class="kicker section-label">Last run</p>
+          <dl class="last-run" id="last-run">
+            <div><dt>Last demo</dt><dd id="last-demo">None yet</dd></div>
+            <div><dt>Last build package</dt><dd id="last-builder">None yet</dd></div>
+            <div><dt>Last review</dt><dd id="last-review">None yet</dd></div>
+          </dl>
+        </article>
+        <article class="glass">
+          <p class="kicker">Quick actions</p>
+          <p class="lede">One-click runs against the real kernel. No chat needed.</p>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-jump="demo">Open Demo</button>
+            <button type="button" class="btn cyan" data-run="demo" data-run-kind="ready">Run Demo</button>
+            <button type="button" class="btn cyan" data-run="builder" data-run-mode="ready" id="home-builder-btn">Build package</button>
+            <button type="button" class="btn ghost" data-run="review">Review</button>
+            <button type="button" class="btn ghost" data-jump="review">Package ready</button>
+            <button type="button" class="btn ghost" data-run="commercial">Commercial</button>
+            <button type="button" class="btn ghost" data-jump="people">People map</button>
+            <button type="button" class="btn ghost" data-jump="ml">ML desk</button>
+            <button type="button" class="btn ghost" data-jump="search" data-room="case-search">Case search</button>
+            <button type="button" class="btn ghost" data-jump="watch" data-room="watch-list">Watch list</button>
+            <button type="button" class="btn ghost" data-jump="why" data-room="why-this-score">Why this score</button>
+            <button type="button" class="btn ghost" data-jump="enforce" data-room="enforcement-timeline">Enforcement timeline</button>
+            <button type="button" class="btn ghost" data-jump="workspaces" data-room="saved-workspaces">Saved workspaces</button>
+            <button type="button" class="btn ghost" data-jump="similar" data-room="similar-npis">Similar NPIs</button>
+          </div>
+        </article>
+        <article class="glass">
+          <p class="kicker">Artifacts</p>
+          <div class="artifact-list" id="home-artifacts">
+            <p class="empty">No artifacts yet</p>
+          </div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+          <button type="button" class="btn dead" data-action="send" disabled title="Your approval to send is off">
+            Your approval to send
+          </button>
+        </article>
+      </section>
+
+      <section id="panel-demo" class="panel" hidden data-panel="demo">
+        <div class="grid two">
+          <article class="glass">
+            <p class="kicker cyan">Input file · ready</p>
+            <h2>Demo ready</h2>
+            <p class="lede">
+              Case data
+              <code>packages/demo/feedstock/demo-0000000881-ready.json</code>
+              through the real gate. Expect a referral path. No local database flag.
+            </p>
+            <div class="btn-row">
+              <button type="button" class="btn cyan" data-action="demo-ready">Run ready JSON</button>
+              <span class="chip status" data-chip="demo-ready">Ready</span>
+            </div>
+          </article>
+          <article class="glass">
+            <p class="kicker amber">Input file · blocked</p>
+            <h2>Demo bounce</h2>
+            <p class="lede">
+              Case data
+              <code>packages/demo/feedstock/demo-0000000882-bounce.json</code>
+              through the same gate. Expect
+              <strong>Blocked — missing affiliation</strong>.
+            </p>
+            <div class="btn-row">
+              <button type="button" class="btn amber" data-action="demo-bounce">Run bounce JSON</button>
+              <span class="chip status" data-chip="demo-bounce">Ready</span>
+            </div>
+          </article>
+        </div>
+        <article class="glass">
+          <p class="kicker">Artifacts</p>
+          <div class="artifact-list" id="list-demo">
+            <p class="empty">No run yet. Case data appears here after Demo.</p>
+          </div>
+        </article>
+        <article class="glass out" id="out-demo">
+          <p class="kicker">Result</p>
+          <pre class="empty">Run a demo check. Output is the real case-data probe — not a browser mock.</pre>
+        </article>
+      </section>
+
+      <section id="panel-builder" class="panel" hidden data-panel="builder">
+        <article class="glass">
+          <p class="kicker cyan">Build package</p>
+          <h2>One-command package builder</h2>
+          <p class="lede">
+            Same loop as the package builder CLI. Lands a score of 70 or more
+            under Drafts, or writes a blocked ticket. Ready for review and
+            sent stay empty.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-action="builder-ready">Build package</button>
+            <span class="chip status" data-chip="builder-ready">Ready</span>
+            <button type="button" class="btn amber" data-action="builder-bounce">Build blocked example</button>
+            <span class="chip status" data-chip="builder-bounce">Ready</span>
+            <button type="button" class="btn ghost" data-action="builder-pull">Build from demo tickets</button>
+            <span class="chip status" data-chip="builder-pull">Ready</span>
+          </div>
+        </article>
+        <article class="glass" id="hunger-card">
+          <p class="kicker">Priority list · demo tickets</p>
+          <h2>Priority list</h2>
+          <p class="lede">Read-only demo tickets. Not a user list. Private database is not in this clone.</p>
+          <div id="hunger-table"><p class="empty">Loading rank…</p></div>
+        </article>
+        <article class="glass">
+          <p class="kicker">Artifacts</p>
+          <div class="artifact-list" id="list-builder">
+            <p class="empty">No run yet. Drafts or a blocked ticket appear here.</p>
+          </div>
+        </article>
+        <article class="glass out" id="out-builder">
+          <p class="kicker">Result</p>
+          <pre class="empty">Run the package builder. The result comes from the real builder.</pre>
+        </article>
+      </section>
+
+      <section id="panel-review" class="panel" hidden data-panel="review">
+        <article class="glass" id="package-ready">
+          <p class="kicker cyan">Package ready</p>
+          <h2>Package preview</h2>
+          <p class="lede">
+            Counsel-ready pack from Drafts. Preview and download do not send.
+            Watch list is not send-ready.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-action="preview">Preview package</button>
+            <button type="button" class="btn ghost" data-action="download" id="btn-download" disabled>
+              Download pack
+            </button>
+          </div>
+          <p class="empty" id="download-help">No pack to download yet</p>
+        </article>
+        <article class="glass" id="out-preview">
+          <p class="kicker">Package preview</p>
+          <p class="ready-count" id="preview-empty">—</p>
+          <p class="empty" id="preview-help">Nothing ready yet — build a package and review first</p>
+          <div id="preview-body" hidden></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+          <button type="button" class="btn dead" data-action="send" disabled title="Your approval to send is off">
+            Your approval to send
+          </button>
+        </article>
+        <article class="glass">
+          <p class="kicker cyan">Package score</p>
+          <h2>Latest draft</h2>
+          <p class="lede">
+            Reads the newest draft in Drafts and scores it (floor 70 or more).
+            Ready-for-review triad is display-only:
+            <strong>send | fix | decline</strong>. Silence is not a send.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-action="review">Reload review</button>
+            <span class="chip status" data-chip="review">Ready</span>
+          </div>
+          <div class="triad" id="triad"></div>
+        </article>
+        <article class="glass">
+          <p class="kicker">Artifacts</p>
+          <div class="artifact-list" id="list-review">
+            <p class="empty">No draft in Drafts yet.</p>
+          </div>
+        </article>
+        <div class="grid two" id="review-grid">
+          <article class="glass out" id="out-strength">
+            <p class="kicker">Package score</p>
+            <pre class="empty">No draft loaded yet. Build a package first, then reload.</pre>
+          </article>
+          <article class="glass out" id="out-draft">
+            <p class="kicker">Draft markdown</p>
+            <pre class="empty">Draft body appears here after a land.</pre>
+          </article>
+        </div>
+      </section>
+
+      <section id="panel-commercial" class="panel" hidden data-panel="commercial">
+        <article class="glass">
+          <p class="kicker amber">Commercial report</p>
+          <h2>Honest commercial surface</h2>
+          <p class="lede" id="buyer"></p>
+          <div class="btn-row">
+            <button type="button" class="btn cyan" data-action="commercial">Load wrapper tiles</button>
+            <span class="chip status" data-chip="commercial">Ready</span>
+            <button type="button" class="btn dead" data-action="send" disabled title="Your approval to send is off">
+              Your approval to send (disabled)
+            </button>
+          </div>
+          <p class="note">Watch list is not send-ready. This app cannot mark a package sent.</p>
+        </article>
+        <div class="banner" id="commercial-chips">
+          <span class="chip sales">No sales yet</span>
+          <span class="chip mute">Watch list · not send</span>
+          <span class="chip amber">UNKNOWN</span>
+        </div>
+        <p class="tiles-head" id="tiles-head">Not in this clone: tiles marked UNKNOWN need the private database or real sales data, which this public clone does not ship. Nothing is invented.</p>
+        <div class="grid tiles" id="tiles"></div>
+        <article class="glass">
+          <p class="kicker">Artifacts</p>
+          <div class="artifact-list" id="list-commercial">
+            <p class="empty">Wrapper tiles are the report. No sales yet. No send.</p>
+          </div>
+        </article>
+        <article class="glass out" id="out-commercial">
+          <p class="kicker">Report</p>
+          <pre class="empty">Tiles come from the commercial wrapper. UNKNOWN stays UNKNOWN.</pre>
+        </article>
+      </section>
+
+      <section id="panel-people" class="panel" hidden data-panel="people">
+        <article class="glass">
+          <p class="kicker cyan">People map</p>
+          <h2>People map</h2>
+          <p class="lede">
+            Closed and charged providers, plus linked people when this clone has graph data.
+            Empty when it does not. Never a guessed network.
+          </p>
+          <div class="btn-row">
+            <input type="text" class="field" id="people-seed" placeholder="Seed (provider id)" autocomplete="off" />
+            <button type="button" class="btn cyan" data-action="people-map">Load map</button>
+          </div>
+          <p class="empty" id="people-seeds-label">Seeds appear here from the snapshot / on-call list. Need data snapshot when this clone has none.</p>
+          <div class="seed-row" id="people-seeds"></div>
+        </article>
+        <div class="grid three">
+          <article class="glass">
+            <p class="kicker">People graph</p>
+            <p class="stat-value mute" id="people-size">—</p>
+            <p class="empty" id="people-size-help">Not in this clone</p>
+          </article>
+          <article class="glass">
+            <p class="kicker">Linked</p>
+            <p class="stat-value mute" id="people-edge-count">—</p>
+            <p class="empty" id="people-edge-help">Need data snapshot</p>
+          </article>
+          <article class="glass lock">
+            <p class="kicker amber">Your approval to send</p>
+            <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+          </article>
+        </div>
+        <article class="glass">
+          <p class="kicker">Network</p>
+          <p class="empty" id="people-empty">Not in this clone</p>
+          <svg class="map-canvas" id="people-svg" hidden viewBox="0 0 640 320" role="img" aria-label="People map"></svg>
+        </article>
+        <div class="grid two">
+          <article class="glass">
+            <p class="kicker">Linked</p>
+            <div id="people-list"><p class="empty">No links yet.</p></div>
+          </article>
+          <article class="glass" id="people-detail">
+            <p class="kicker">Detail</p>
+            <p class="empty">Select a seed or a node.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="panel-ml" class="panel" hidden data-panel="ml">
+        <article class="glass">
+          <p class="kicker amber">ML desk</p>
+          <h2>ML desk</h2>
+          <p class="lede">Score an NPI, case id, or pasted draft. Package score only after a real kernel score.</p>
+          <div class="banner" id="ml-banner">
+            <span class="chip amber" id="ml-held">Model not updated — kept current</span>
+            <span class="chip mute">not a promote</span>
+          </div>
+          <div class="btn-row">
+            <textarea class="field" id="ml-query" placeholder="NPI / case / paste" rows="3"></textarea>
+            <button type="button" class="btn cyan" data-action="ml-score">Score now</button>
+            <span class="chip status" data-chip="ml-score">Ready</span>
+          </div>
+        </article>
+        <article class="glass" id="out-ml-score">
+          <p class="kicker">Package score</p>
+          <p class="ready-count" id="ml-score-empty">—</p>
+          <p class="empty" id="ml-score-help">Nothing scored yet</p>
+          <div id="ml-score-body" hidden></div>
+        </article>
+        <article class="glass" id="ml-cases-card">
+          <p class="kicker cyan">Search cases</p>
+          <h2>Search cases</h2>
+          <div class="btn-row">
+            <button type="button" class="btn ghost" data-action="ml-search">Search cases</button>
+            <button type="button" class="btn cyan" data-action="ml-batch">Score batch</button>
+            <span class="chip status" data-chip="ml-batch">Ready</span>
+            <span class="chip sample">Sample only</span>
+          </div>
+          <p class="empty" id="ml-cases-empty">No cases — run Demo or Build package first</p>
+          <div class="case-list" id="ml-cases" hidden></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Promote</p>
+          <p class="lede" id="ml-promote-help">Promotion gated — Your approval to send stays locked</p>
+          <button type="button" class="btn dead" data-action="ml-promote" disabled title="Promotion gated — Your approval to send stays locked">
+            Promote
+          </button>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+          <button type="button" class="btn dead" data-action="send" disabled title="Your approval to send is off">
+            Your approval to send
+          </button>
+        </article>
+      </section>
+
+      <section id="panel-search" class="panel" hidden data-panel="search" data-room="case-search" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker cyan">Case search</p>
+          <h2>Case search</h2>
+          <p class="lede">Find a package by provider id, name, or case id. Hits come from drafts already on disk. Never a guessed list.</p>
+          <div class="btn-row">
+            <input type="text" class="field" id="search-query" placeholder="NPI / case / paste" autocomplete="off" data-forge="case-search-q" />
+            <button type="button" class="btn cyan" data-action="case-search">Search cases</button>
+          </div>
+        </article>
+        <article class="glass" id="search-results-card">
+          <p class="kicker">Results</p>
+          <p class="empty" id="search-empty">No cases — run Demo or Build package first</p>
+          <div class="case-list" id="search-results" hidden></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+        </article>
+      </section>
+
+      <section id="panel-watch" class="panel" hidden data-panel="watch" data-room="watch-list" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker amber">Watch list</p>
+          <h2>Watch list</h2>
+          <p class="lede">Watch is local interest only — not a send. On-call providers stay on the board. Pin a case to keep it in view.</p>
+          <div class="banner">
+            <span class="chip mute">Watch list · not send</span>
+            <span class="chip mute">Watch only</span>
+          </div>
+          <div class="btn-row">
+            <input type="text" class="field" id="watch-pin" placeholder="NPI / case / paste" autocomplete="off" data-forge="watch-pin" />
+            <button type="button" class="btn cyan" data-action="watch-pin">Watch</button>
+            <button type="button" class="btn ghost" data-action="watch-unpin">Remove</button>
+          </div>
+        </article>
+        <div class="grid tiles" id="watch-board" data-forge="watch-board"></div>
+        <p class="empty" id="watch-empty">Watch list · not send</p>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+          <button type="button" class="btn dead" data-action="send" disabled title="Your approval to send is off">
+            Your approval to send
+          </button>
+        </article>
+      </section>
+
+      <section id="panel-why" class="panel" hidden data-panel="why" data-room="why-this-score" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker cyan">Why this score</p>
+          <h2>Why this score</h2>
+          <p class="lede">Package score factors from a real kernel score only. No guessed reasons.</p>
+          <div class="btn-row">
+            <input type="text" class="field" id="why-query" placeholder="NPI / case / paste" autocomplete="off" data-forge="why-q" />
+            <button type="button" class="btn cyan" data-action="why-score">Explain score</button>
+          </div>
+        </article>
+        <article class="glass" id="out-why">
+          <p class="kicker">Package score</p>
+          <p class="ready-count" id="why-empty">—</p>
+          <p class="empty" id="why-help">No explanation yet — score a case first</p>
+          <div id="why-body" hidden data-forge="why-factors"></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+        </article>
+      </section>
+
+      <section id="panel-enforce" class="panel" hidden data-panel="enforce" data-room="enforcement-timeline" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker cyan">Enforcement timeline</p>
+          <h2>Enforcement timeline</h2>
+          <p class="lede">Public instruments already in the people map snapshot. Empty when this clone has none.</p>
+          <div class="btn-row">
+            <input type="text" class="field" id="enforce-seed" placeholder="Seed (provider id)" autocomplete="off" data-forge="enforce-seed" />
+            <button type="button" class="btn cyan" data-action="enforce-load">Load timeline</button>
+          </div>
+        </article>
+        <article class="glass">
+          <p class="kicker">Events</p>
+          <p class="empty" id="enforce-empty">Not in this clone</p>
+          <div id="enforce-list" hidden data-forge="enforce-events"></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+        </article>
+      </section>
+
+      <section id="panel-workspaces" class="panel" hidden data-panel="workspaces" data-room="saved-workspaces" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker cyan">Saved workspaces</p>
+          <h2>Saved workspaces</h2>
+          <p class="lede">Named local views for diligence. No account. Nothing leaves this browser or this clone.</p>
+          <div class="btn-row">
+            <input type="text" class="field" id="workspace-name" placeholder="View name" autocomplete="off" data-forge="workspace-name" />
+            <button type="button" class="btn cyan" data-action="workspace-save">Save view</button>
+          </div>
+          <p class="field-error" id="workspace-error" role="alert" hidden></p>
+        </article>
+        <article class="glass">
+          <p class="kicker">Views</p>
+          <p class="empty" id="workspace-empty">No saved views yet</p>
+          <div class="case-list" id="workspace-list" hidden data-forge="workspace-list"></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+        </article>
+      </section>
+
+      <section id="panel-similar" class="panel" hidden data-panel="similar" data-room="similar-npis" data-forge="buyer-room">
+        <article class="glass">
+          <p class="kicker amber">Similar NPIs</p>
+          <h2>Similar NPIs</h2>
+          <p class="lede">Citeable peers only. This room is a shell until a kernel path exists.</p>
+          <div class="banner">
+            <span class="chip mute">shell</span>
+            <span class="chip amber">not wired yet</span>
+          </div>
+          <div class="btn-row">
+            <input type="text" class="field" id="similar-npi" placeholder="Seed (provider id)" autocomplete="off" data-forge="similar-npi" />
+            <button type="button" class="btn ghost" data-action="similar-load">Load peers</button>
+          </div>
+        </article>
+        <article class="glass">
+          <p class="kicker">Peers</p>
+          <p class="ready-count" id="similar-empty">—</p>
+          <p class="empty" id="similar-help">not wired yet</p>
+          <div id="similar-list" hidden data-forge="similar-neighbors"></div>
+        </article>
+        <article class="glass lock">
+          <p class="kicker amber">Your approval to send</p>
+          <p class="lede">Your approval to send · Lawyer send only · locked here · 403</p>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <span id="health-line">App</span>
+      <span>No sales yet</span>
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

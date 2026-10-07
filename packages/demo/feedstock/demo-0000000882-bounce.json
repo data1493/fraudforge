@@ -1,0 +1,23 @@
+{
+  "npi": "0000000882",
+  "org_name": "Demo Tip-Only Care LLC",
+  "row_found": true,
+  "has_medicaid_months": 1,
+  "has_months": 1,
+  "month_count": 3,
+  "medicaid_claims": 6,
+  "medicaid_benes": 2,
+  "medicaid_paid": 0.0,
+  "ao_name": null,
+  "ao_source": null,
+  "lawyer_ready": 0,
+  "month_ao_ready": false,
+  "explicit_override": false,
+  "named_by": null,
+  "notes": [
+    "Redacted demo bounce feedstock. Synthetic NPI 0000000882.",
+    "Three months of activity (claims and beneficiaries). Paid is zero — still activity, not empty.",
+    "No authorized official on person_entity_links. Do not invent one from nppes_active.",
+    "lawyer_ready=0. Path is tip-only (B11). Not a referral package."
+  ]
+}

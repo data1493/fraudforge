@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: pip install -r ui/requirements.txt -r requirements-dev.txt
+      - name: Commit emails are noreply
+        # The owner handle comes from GITHUB_REPOSITORY_OWNER, set by Actions.
+        run: |
+          git fetch origin main
+          python scripts/commit_emails.py
+      - name: Leak check
+        # Generic checks only. Maintainers run the private-term check locally
+        # before pushing (FF_PRIVATE_TERMS_FILE); never put terms in a CI secret,
+        # because secret masking in public logs reveals them.
+        run: python scripts/leak_check.py
+      - name: Browser script parses
+        run: node --check ui/static/app.js
+      - name: Tests
+        env:
+          FF_REQUIRE_NODE: "1"
+        run: pytest
+      - name: Install headless browser
+        run: |
+          pip install -r requirements-smoke.txt
+          python -m playwright install --with-deps chromium
+      - name: Browser smoke test
+        # Boots uvicorn, loads the page in headless Chromium, checks the status
+        # pill resolves, every tab switches, buttons respond, and send stays 403.
+        run: python scripts/ui_smoke.py

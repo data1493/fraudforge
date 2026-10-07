@@ -1,0 +1,23 @@
+{
+  "npi": "0000000881",
+  "org_name": "Demo Personal Care One LLC",
+  "row_found": true,
+  "has_medicaid_months": 1,
+  "has_months": 1,
+  "month_count": 14,
+  "medicaid_claims": 48,
+  "medicaid_benes": 12,
+  "medicaid_paid": 1200.0,
+  "ao_name": "Ada Fixture",
+  "ao_source": "person_entity_links",
+  "lawyer_ready": 1,
+  "month_ao_ready": true,
+  "explicit_override": false,
+  "named_by": null,
+  "notes": [
+    "Redacted demo feedstock. Synthetic NPI 0000000881. Not a live extract.",
+    "Activity = 14 months + 48 claims + 12 beneficiaries. Paid is present but is not the activity test.",
+    "Authorized official Ada Fixture from person_entity_links (role=authorized_official). Never nppes_active.",
+    "Program shape: CA Medi-Cal personal-care hours (HCPCS T1019). Fixture dollars only."
+  ]
+}

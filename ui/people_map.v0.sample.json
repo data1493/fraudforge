@@ -1,0 +1,34 @@
+{
+  "schema": "fraudforge.ui.people_map.v0",
+  "emitted_at": "2026-09-07T00:00:00+00:00",
+  "emitter": {
+    "name": "people_map_fixture",
+    "mode": "fixture",
+    "path": "ui/people_map.v0.json"
+  },
+  "db": false,
+  "external": false,
+  "score_is_send": false,
+  "explicit_approval_send_enabled": false,
+  "scope": {
+    "source": null,
+    "on_call": ["0000000201"],
+    "npi_feedstock": ["0000000201"],
+    "enforcement_npis": [],
+    "seeds": ["0000000201"]
+  },
+  "nodes": [
+    {"id": "npi:0000000201", "kind": "npi", "label": "Northwind Sample Clinic", "role": "organization", "source": "fixture", "fixture": true},
+    {"id": "person:ao-0201", "kind": "person", "label": "Avery Sample", "role": "authorized_official", "source": "fixture", "fixture": true}
+  ],
+  "edges": [
+    {"source": "person:ao-0201", "target": "npi:0000000201", "type": "ao", "cite": "fixture", "fixture": true}
+  ],
+  "enforcement": [],
+  "gates": {
+    "db_writes": false,
+    "explicit_approval_send": false,
+    "invent_edges": false
+  },
+  "note": "Smaller synthetic sample. Not a real provider."
+}

@@ -1,0 +1,11 @@
+{
+  "freeze_id": "freeze-2026-09-06-phase4",
+  "date": "2026-09-06",
+  "npis": [
+    "0000000882",
+    "0000000991"
+  ],
+  "held_out_before_train": true,
+  "external": false,
+  "notes": "Frozen eval membership written before train fold fit."
+}

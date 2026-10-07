@@ -1,0 +1,8 @@
+{
+  "old_score": 0.70,
+  "new_score": 0.79,
+  "old_version": "fixture-v0",
+  "new_version": "fixture-v1-candidate",
+  "freeze_id": "freeze-2026-09-04-fixture",
+  "notes": "FIXTURE ONLY. Beats old but below EVAL_FLOOR 0.80. Keep incumbent."
+}

@@ -1,0 +1,70 @@
+{
+  "firms": [
+    {
+      "firm_id": "firm-fixture-001",
+      "firm": "Fixture Relator Counsel LLP",
+      "lawyers": [
+        {
+          "name": "Counsel A.",
+          "role": "partner (fixture)",
+          "public_bio_url": "https://example.test/fixture-relator/counsel-a"
+        }
+      ],
+      "specialty": "qui tam / FCA (public-bio template only)",
+      "venue": "C.D. Cal. (fixture)",
+      "prior_fwa_work": "none asserted — fixture has no public caption",
+      "source_urls": [
+        "https://example.test/fixture-relator"
+      ],
+      "last_contact": null,
+      "status": "research",
+      "do_not_contact": true,
+      "practice_note": "Public page template lists health-care FCA. Not a retainer. Not contacted.",
+      "notes": "FIXTURE SYNTHETIC. Anonymized. Not a real firm. Not a spam list. LEAD is not send."
+    },
+    {
+      "firm_id": "firm-fixture-002",
+      "firm": "Fixture Recovery Practice Group",
+      "lawyers": [
+        {
+          "name": "Counsel B.",
+          "role": "counsel (fixture)",
+          "public_bio_url": "https://example.test/fixture-recovery/counsel-b"
+        }
+      ],
+      "specialty": "Medicaid False Claims / state relator (template)",
+      "venue": "California (fixture)",
+      "prior_fwa_work": "none asserted — fixture has no public caption",
+      "source_urls": [
+        "https://example.test/fixture-recovery"
+      ],
+      "last_contact": null,
+      "status": "research",
+      "do_not_contact": true,
+      "practice_note": "Public page template for a state-recovery shaped practice. Not contacted.",
+      "notes": "FIXTURE SYNTHETIC. Anonymized. Not a real firm. Not a spam list."
+    },
+    {
+      "firm_id": "firm-fixture-003",
+      "firm": "Fixture Oversight Intake Desk",
+      "lawyers": [
+        {
+          "name": "Intake Officer C.",
+          "role": "public intake (fixture)",
+          "public_bio_url": "https://example.test/fixture-oversight/intake"
+        }
+      ],
+      "specialty": "MFCU / OIG OI shaped public intake (template)",
+      "venue": "federal public intake (fixture)",
+      "prior_fwa_work": "none asserted — fixture has no public caption",
+      "source_urls": [
+        "https://example.test/fixture-oversight"
+      ],
+      "last_contact": null,
+      "status": "research",
+      "do_not_contact": true,
+      "practice_note": "Public intake-page template. Still do-not-contact. Not a tip submit.",
+      "notes": "FIXTURE SYNTHETIC. Anonymized unit page. Not an agency contact. Not a send."
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "fraudforge.ui.home_snapshot.v0",
+  "emitted_at": "2026-09-07T00:00:00+00:00",
+  "emitter": {
+    "name": "home_snapshot_fixture",
+    "mode": "fixture",
+    "path": "ui/home_snapshot.v0.json"
+  },
+  "gates": {
+    "invent_strength": false,
+    "db_writes": false,
+    "explicit_approval_send": false
+  },
+  "score_is_send": false,
+  "explicit_approval_send_enabled": false,
+  "db": false,
+  "external": false,
+  "sold": 0,
+  "sold_label": "No sales yet",
+  "note": null,
+  "feedstock": null,
+  "last_probed_at": null,
+  "drafts": {
+    "count": 0,
+    "items": []
+  },
+  "ready_for_review": {
+    "count": 0,
+    "items": []
+  },
+  "hunger": {
+    "count": 0,
+    "items": []
+  },
+  "fixtures": {
+    "flagged": true,
+    "paths": [
+      "packages/fixtures/",
+      "packages/demo/"
+    ]
+  },
+  "strength": null,
+  "artifacts": [
+    {
+      "path": "packages/fixtures/pkg-20260904-0000000991-v1.md",
+      "kind": "fixture",
+      "fixture": true,
+      "strength": 100
+    },
+    {
+      "path": "packages/fixtures/pkg-20260904-0000000992-v1.md",
+      "kind": "fixture",
+      "fixture": true,
+      "strength": null
+    }
+  ]
+}

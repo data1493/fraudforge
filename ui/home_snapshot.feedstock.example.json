@@ -1,0 +1,6 @@
+{
+  "note": "Example --feedstock-json shape only. Not a live npi_feedstock extract. Home must bind this JSON (or a real aggregate export), not open .db.",
+  "row_count": null,
+  "lawyer_ready_sum": null,
+  "last_probed_at": null
+}

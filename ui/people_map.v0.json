@@ -1,0 +1,206 @@
+{
+  "schema": "fraudforge.ui.people_map.v0",
+  "emitted_at": "2026-09-07T00:00:00+00:00",
+  "emitter": {
+    "name": "people_map_fixture",
+    "mode": "fixture",
+    "path": "ui/people_map.v0.json"
+  },
+  "db": false,
+  "external": false,
+  "score_is_send": false,
+  "explicit_approval_send_enabled": false,
+  "scope": {
+    "source": null,
+    "on_call": [
+      "0000000201",
+      "0000000202",
+      "0000000203",
+      "0000000204"
+    ],
+    "npi_feedstock": [
+      "0000000201"
+    ],
+    "enforcement_npis": [
+      "0000000204"
+    ],
+    "seeds": [
+      "0000000201",
+      "0000000202",
+      "0000000203",
+      "0000000204"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "npi:0000000201",
+      "kind": "npi",
+      "label": "Northwind Sample Clinic",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000202",
+      "kind": "npi",
+      "label": "Harbor Fixture Lab",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000203",
+      "kind": "npi",
+      "label": "Example Transport Cooperative",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000204",
+      "kind": "npi",
+      "label": "Fixture Hospice North",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000101",
+      "kind": "npi",
+      "label": "Placeholder Pharmacy",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000102",
+      "kind": "npi",
+      "label": "Synthetic Imaging",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "npi:0000000103",
+      "kind": "npi",
+      "label": "Sample Home Health",
+      "role": "organization",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "person:ao-0201",
+      "kind": "person",
+      "label": "Avery Sample",
+      "role": "authorized_official",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "person:ao-0202",
+      "kind": "person",
+      "label": "Blake Fixture",
+      "role": "authorized_official",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "person:ao-0204",
+      "kind": "person",
+      "label": "Casey Example",
+      "role": "authorized_official",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "person:p-0101",
+      "kind": "person",
+      "label": "Dana Placeholder",
+      "role": "affiliate",
+      "source": "fixture",
+      "fixture": true
+    },
+    {
+      "id": "person:p-0103",
+      "kind": "person",
+      "label": "Erin Synthetic",
+      "role": "affiliate",
+      "source": "fixture",
+      "fixture": true
+    }
+  ],
+  "edges": [
+    {
+      "source": "person:ao-0201",
+      "target": "npi:0000000201",
+      "type": "ao",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:ao-0202",
+      "target": "npi:0000000202",
+      "type": "ao",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:ao-0202",
+      "target": "npi:0000000203",
+      "type": "affiliation",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:ao-0204",
+      "target": "npi:0000000204",
+      "type": "ao",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:p-0101",
+      "target": "npi:0000000101",
+      "type": "affiliation",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:p-0103",
+      "target": "npi:0000000103",
+      "type": "affiliation",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "npi:0000000201",
+      "target": "npi:0000000101",
+      "type": "feedstock",
+      "cite": "fixture",
+      "fixture": true
+    },
+    {
+      "source": "person:ao-0204",
+      "target": "npi:0000000204",
+      "type": "enforcement",
+      "cite": "fixture",
+      "fixture": true
+    }
+  ],
+  "enforcement": [
+    {
+      "enforcement_id": 1,
+      "npi": "0000000204",
+      "person_id": "ao-0204",
+      "link_type": "review",
+      "action_type": "lead",
+      "at": "2026-09-07"
+    }
+  ],
+  "gates": {
+    "db_writes": false,
+    "explicit_approval_send": false,
+    "invent_edges": false
+  },
+  "note": "Synthetic people map. Leads for review only. No real providers."
+}

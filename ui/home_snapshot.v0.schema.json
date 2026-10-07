@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fraudforge.ui.home_snapshot.v0",
+  "title": "FraudForge UI Home snapshot v0",
+  "description": "Read-only Home bind target. Wrapper and artifact status from the fixture file. Never invent Strength. Never write .db. Never enable explicit approval send.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "emitted_at",
+    "emitter",
+    "gates",
+    "score_is_send",
+    "explicit_approval_send_enabled",
+    "db",
+    "external",
+    "sold",
+    "sold_label",
+    "feedstock",
+    "last_probed_at",
+    "drafts",
+    "ready_for_review",
+    "hunger",
+    "fixtures",
+    "strength",
+    "artifacts"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fraudforge.ui.home_snapshot.v0"
+    },
+    "emitted_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "emitter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode"],
+      "properties": {
+        "name": { "const": "home_snapshot_fixture" },
+        "mode": { "type": "string", "enum": ["fixture"] },
+        "path": { "type": "string", "const": "ui/home_snapshot.v0.json" }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invent_strength",
+        "db_writes",
+        "explicit_approval_send"
+      ],
+      "properties": {
+        "invent_strength": { "const": false },
+        "db_writes": { "const": false },
+        "explicit_approval_send": { "const": false }
+      }
+    },
+    "score_is_send": { "const": false },
+    "explicit_approval_send_enabled": { "const": false },
+    "db": { "const": false },
+    "external": { "const": false },
+    "sold": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "sold_label": {
+      "type": ["string", "null"]
+    },
+    "note": {
+      "type": ["string", "null"]
+    },
+    "feedstock": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["last_probed_at"],
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["feedstock-json", "db"]
+            },
+            "row_count": { "type": ["integer", "null"], "minimum": 0 },
+            "lawyer_ready_sum": { "type": ["integer", "null"], "minimum": 0 },
+            "last_probed_at": { "type": ["string", "null"] },
+            "counts": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "case_data_ready": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "last_probed_at": { "type": ["string", "null"] },
+    "drafts": { "$ref": "#/$defs/listing" },
+    "ready_for_review": { "$ref": "#/$defs/listing" },
+    "hunger": { "$ref": "#/$defs/listing" },
+    "fixtures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flagged", "paths"],
+      "properties": {
+        "flagged": { "const": true },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "strength": {
+      "type": "null",
+      "description": "Top-level Strength is always null. Per-file scores live on artifacts[].strength when clearly parsed."
+    },
+    "artifacts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/artifact" }
+    }
+  },
+  "$defs": {
+    "listing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "items"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "path", "mtime"],
+            "properties": {
+              "name": { "type": "string" },
+              "path": { "type": "string" },
+              "mtime": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "fixture", "strength"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["human_review", "hunger", "fixture"]
+        },
+        "fixture": { "type": "boolean" },
+        "strength": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

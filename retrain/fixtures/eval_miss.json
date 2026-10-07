@@ -1,0 +1,8 @@
+{
+  "old_score": 0.81,
+  "new_score": 0.80,
+  "old_version": "fixture-v0",
+  "new_version": "fixture-v1-candidate",
+  "freeze_id": "freeze-2026-09-04-fixture",
+  "notes": "FIXTURE ONLY. Documented fail-closed miss. Keep incumbent."
+}

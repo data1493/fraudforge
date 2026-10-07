@@ -1,0 +1,4 @@
+# Tests and the Starlette test client. The app process does not import these.
+# httpx2 is the Pydantic-maintained continuation of HTTPX (not a typo); starlette.testclient imports it.
+httpx2>=2.13,<3
+pytest>=8,<10

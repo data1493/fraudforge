@@ -1,0 +1,13 @@
+{
+  "models": [
+    {
+      "version": "fixture-v0",
+      "train_date": "2026-08-01",
+      "eval_score": 0.81,
+      "closure_count_at_train": 15,
+      "status": "incumbent",
+      "freeze_id": "freeze-2026-08-01-fixture",
+      "notes": "FIXTURE ONLY. Synthetic incumbent. Not a live promote."
+    }
+  ]
+}

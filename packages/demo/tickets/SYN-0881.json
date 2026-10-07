@@ -1,0 +1,22 @@
+{
+  "id": "SYN-0881",
+  "gap_type": "weak_lead",
+  "subject": {
+    "kind": "npi",
+    "id": "0000000881"
+  },
+  "pointers": [
+    "packages/demo/feedstock/demo-0000000881-ready.json",
+    "packages/demo/pkg-20260906-0000000881-v1.md"
+  ],
+  "pull_bound": "packages/demo/feedstock/demo-0000000881-ready.json and packages/demo/pkg-20260906-0000000881-v1.md only. No external data. No .db.",
+  "priority_score": null,
+  "rank": null,
+  "reason": "Package builder job: first citeable pull of the redacted demo subject (synthetic NPI 0000000881). Probe the ready JSON, score the review-class rebuild, land a copy in the package builder workspace human_review if Strength \u2265 70. One NPI, not a cluster. Not a live case file. A lead is not a send.",
+  "status": "open",
+  "owner": null,
+  "created_at": "2026-09-06T20:00:00Z",
+  "updated_at": "2026-09-06T20:00:00Z",
+  "last_attempt": null,
+  "evidence_hint": "packages/demo/README.md"
+}

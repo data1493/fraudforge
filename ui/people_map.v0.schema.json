@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fraudforge.ui.people_map.v0",
+  "title": "FraudForge UI People map v0",
+  "description": "Read-only People map bind target. Citeable npi: and person: nodes and person_entity_links or enforcement edges only. Never invent edges. Never write .db. Never enable explicit approval send. This clone ships a fixture file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "emitted_at",
+    "emitter",
+    "db",
+    "external",
+    "scope",
+    "nodes",
+    "edges",
+    "enforcement",
+    "gates"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fraudforge.ui.people_map.v0"
+    },
+    "emitted_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "emitter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode"],
+      "properties": {
+        "name": { "const": "people_map_fixture" },
+        "mode": { "type": "string", "enum": ["fixture"] },
+        "path": { "type": "string", "const": "ui/people_map.v0.json" }
+      }
+    },
+    "db": { "const": false },
+    "external": { "const": false },
+    "score_is_send": { "const": false },
+    "explicit_approval_send_enabled": { "const": false },
+    "note": { "type": ["string", "null"] },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "on_call", "npi_feedstock", "enforcement_npis", "seeds"],
+      "properties": {
+        "source": {
+          "type": ["string", "null"],
+          "enum": ["db", null]
+        },
+        "on_call": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "npi_feedstock": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "enforcement_npis": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "seeds": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "label"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(npi:|person:).+"
+          },
+          "kind": { "type": "string", "enum": ["npi", "person"] },
+          "label": { "type": "string" },
+          "role": { "type": "string" },
+          "source": { "type": "string" },
+          "fixture": { "type": "boolean" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "target", "type"],
+        "properties": {
+          "source": { "type": "string", "minLength": 1 },
+          "target": { "type": "string", "minLength": 1 },
+          "type": {
+            "type": "string",
+            "enum": ["affiliation", "ao", "enforcement", "feedstock"]
+          },
+          "cite": { "type": "string" },
+          "fixture": { "type": "boolean" }
+        }
+      }
+    },
+    "enforcement": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enforcement_id", "npi", "person_id", "link_type"],
+        "properties": {
+          "enforcement_id": {},
+          "npi": { "type": "string" },
+          "person_id": { "type": "string" },
+          "link_type": { "type": "string" },
+          "action_type": { "type": ["string", "null"] },
+          "at": { "type": "string", "description": "ISO date of the instrument. Rows without a date are hidden from the Enforcement timeline." }
+        }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "db_writes",
+        "explicit_approval_send",
+        "invent_edges"
+      ],
+      "properties": {
+        "db_writes": { "const": false },
+        "explicit_approval_send": { "const": false },
+        "invent_edges": { "const": false }
+      }
+    }
+  }
+}

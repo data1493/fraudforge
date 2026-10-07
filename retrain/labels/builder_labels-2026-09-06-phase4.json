@@ -1,0 +1,59 @@
+{
+  "date": "2026-09-06",
+  "source": "Phase 3 builder land/bounce work",
+  "freeze_id": "freeze-2026-09-06-phase4",
+  "labels": [
+    {
+      "npi": "0000000881",
+      "outcome": "landed",
+      "y": 1,
+      "lawyer_ready": 1,
+      "has_ao": 1,
+      "eligible_for_inbox": 1,
+      "strength": 1.0,
+      "source": "packages/demo/feedstock/demo-0000000881-ready.json",
+      "bounce_ids": []
+    },
+    {
+      "npi": "0000000882",
+      "outcome": "bounced",
+      "y": 0,
+      "lawyer_ready": 0,
+      "has_ao": 0,
+      "eligible_for_inbox": 0,
+      "strength": 0.0,
+      "source": "packages/demo/feedstock/demo-0000000882-bounce.json",
+      "bounce_ids": [
+        "B11"
+      ]
+    },
+    {
+      "npi": "0000000991",
+      "outcome": "landed",
+      "y": 1,
+      "lawyer_ready": 1,
+      "has_ao": 1,
+      "eligible_for_inbox": 1,
+      "strength": 1.0,
+      "source": "packages/fixtures/pkg-20260904-0000000991-v1.md",
+      "bounce_ids": []
+    },
+    {
+      "npi": "0000000992",
+      "outcome": "bounced",
+      "y": 0,
+      "lawyer_ready": 0,
+      "has_ao": 0,
+      "eligible_for_inbox": 0,
+      "strength": 0.06,
+      "source": "packages/fixtures/pkg-20260904-0000000992-v1.md",
+      "bounce_ids": [
+        "B1",
+        "B3",
+        "B5",
+        "B11"
+      ]
+    }
+  ],
+  "notes": "Harvested by python -m retrain.attempt. Not external data. Not .db."
+}

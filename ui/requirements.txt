@@ -1,0 +1,8 @@
+# Phase 7 operator UI only. Not the stranger lean path (pytest).
+# No torch. No sqlite extra. No SMTP extra.
+# Security floor. FastAPI < 0.132 parses a JSON body sent with NO Content-Type,
+# which let any web page POST here with fetch(..., {mode: "no-cors"}) (CSRF).
+# 0.132+ answers 422 for that and for text/plain. ui/server.py also refuses
+# cross-origin and non-JSON writes on its own, whatever the FastAPI version.
+fastapi>=0.132,<1
+uvicorn[standard]>=0.27,<1
