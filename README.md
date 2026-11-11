@@ -155,6 +155,8 @@ The demo packages use synthetic NPIs in the `0000000xxx` range.
 | [counsel/README.md](counsel/README.md) | Draft-only counsel CRM. Nothing is ever contacted |
 | [retrain/README.md](retrain/README.md) | The fail-closed retrain trigger and eval gate ([policy](retrain/POLICY.md)) |
 | [commercial/README.md](commercial/README.md) | What the MIT license covers and the commercial wrapper |
+| [Replication prompt](docs/REPLICATE_WITH_YOUR_AGENT.md) | Copy-paste instructions to rebuild the pipeline from public CMS and Medicaid files |
+| [gnn/](gnn/README.md) | Scrubbed 2-layer GraphSAGE reference and the synthetic CPU demo |
 
 ## Checks
 
