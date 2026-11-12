@@ -34,7 +34,7 @@ FraudForge started as the review end of the author's private build. That build i
 
 - assembled a 129M-claim warehouse;
 - trained 28 XGBoost versions;
-- trained a GraphSAGE model over 617K providers and 15.5M links on rented H200s, then cut it when it failed future-data tests.
+- trained a GraphSAGE model over 617K providers and 15.5M links. The national run took about 2h50m on one H200. It was tested as an overlay on a later time slice and cut (overlay weight 0.00). It is not a working detector.
 
 What carried over is the discipline, not the data: a human signs off on every package, and send is locked.
 

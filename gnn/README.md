@@ -18,4 +18,4 @@ python -m pip install -r requirements-gnn.txt
 
 The app and CI do not install `requirements-gnn.txt`.
 
-The gate blends a graph-free score with a graph score and keeps a positive weight only when the blend beats the graph-free score on a later time slice. In the reference temporal retune that weight was cut to `0.00`. The demo uses the same rule on synthetic data and records the weight it selected.
+The gate blends a graph-free score with a graph score and keeps a positive weight only when the blend beats the graph-free score on a later time slice. The national run took about 2h50m on one H200. It was tested and cut: overlay weight `0.00`. This reference is not a working detector. The demo uses the same rule on synthetic data and records the weight it selected.
