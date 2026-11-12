@@ -1,6 +1,6 @@
 # Rebuild this pipeline with your own agent
 
-Paste the prompt below to an agent that can read this repository and the public files you download yourself. Government claims files are not in this repo. The reference code under [gnn/](../gnn/README.md) is a scrubbed CPU sketch of the graph stage. `gnn/demo.sh` runs that sketch on synthetic nodes only.
+Paste the prompt below to an agent that can read this repository and the public files you download yourself. Government claims files are not in this repo. The reference code under [gnn/](../gnn/README.md) is a scrubbed CPU sketch of the graph stage. [gnn/demo.sh](../gnn/demo.sh) runs that sketch on synthetic nodes only.
 
 The reference temporal retune cut the graph overlay to weight `0.00`. A replication implements that gate. It does not force a non-zero graph weight.
 

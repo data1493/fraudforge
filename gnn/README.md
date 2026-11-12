@@ -5,14 +5,17 @@ Scrubbed CPU reference for a 2-layer mean-aggregator GraphSAGE encoder. It ships
 | Piece | Role |
 | --- | --- |
 | [model.py](model.py) | `SAGEConv` encoder, link-prediction loss, temporal overlay gate |
-| [report.py](report.py) | Human-signoff draft writer. The stamp is `SYNTHETIC DATA - NOT AN ACCUSATION` |
+| [report.py](report.py) | Human-signoff draft. The stamp is `SYNTHETIC DATA - NOT AN ACCUSATION` |
+| [synthetic.py](synthetic.py) | Synthetic nodes and edges. NPIs stay in `0000000000`–`0000000999` |
+| [demo.sh](demo.sh) | Trains the tiny CPU encoder and writes [demo_report.md](demo_report.md) |
 
-Install the optional stack from the repo root when you want to import the encoder:
+Install the optional stack from the repo root, then run the demo:
 
 ```bash
 python -m pip install -r requirements-gnn.txt
+./gnn/demo.sh
 ```
 
 The app and CI do not install `requirements-gnn.txt`.
 
-The gate blends a graph-free score with a graph score and keeps a positive weight only when the blend beats the graph-free score on a later time slice. In the reference temporal retune that weight was cut to `0.00`.
+The gate blends a graph-free score with a graph score and keeps a positive weight only when the blend beats the graph-free score on a later time slice. In the reference temporal retune that weight was cut to `0.00`. The demo uses the same rule on synthetic data and records the weight it selected.

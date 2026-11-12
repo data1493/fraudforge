@@ -26,6 +26,7 @@ def write_oig_draft(
     overlay_weight: float,
     graph_free_auc: float,
     rows: list[dict[str, str]],
+    note: str = "",
 ) -> Path:
     """Write a human-signoff draft. Every row NPI is checked first."""
     checked = []
@@ -67,13 +68,19 @@ def write_oig_draft(
         "",
         decision,
         "",
-        "## Late-period scores",
-        "",
-        "Scores are graph-free probabilities from the synthetic holdout. They are drill output.",
-        "",
-        "| NPI | Period | Graph-free score |",
-        "| --- | --- | --- |",
     ]
+    if note:
+        lines.extend([note, ""])
+    lines.extend(
+        [
+            "## Late-period scores",
+            "",
+            "Scores are graph-free probabilities from the synthetic holdout. They are drill output.",
+            "",
+            "| NPI | Period | Graph-free score |",
+            "| --- | --- | --- |",
+        ]
+    )
     for row in checked:
         lines.append(
             f"| {row['npi']} | {row['period']} | {row['graph_free_score']} |"
