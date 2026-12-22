@@ -22,7 +22,7 @@ STATIC = ROOT / "ui" / "static"
 APP_JS = STATIC / "app.js"
 INDEX = STATIC / "index.html"
 ID_SHAPE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-CHECKED_ATTRS = ("id", "data-tab", "data-panel", "data-run", "data-action", "data-chip", "data-jump", "data-room")
+CHECKED_ATTRS = ("id", "data-tab", "data-panel", "data-action", "data-chip", "data-jump", "data-guide")
 
 
 @pytest.fixture(autouse=True)
@@ -52,16 +52,6 @@ def _values(attr: str) -> list[str]:
 
 def _js() -> str:
     return APP_JS.read_text(encoding="utf-8")
-
-
-def _js_object_keys(start_marker: str, end_marker: str) -> set[str]:
-    """Top-level keys of an object literal (one key per line, or a one-line object)."""
-    js = _js()
-    start = js.index(start_marker) + len(start_marker)
-    body = js[start : js.index(end_marker, start)]
-    if "\n" not in body.strip():
-        return set(re.findall(r"(?:^|,)\s*\"?([A-Za-z0-9_-]+)\"?\s*:", body.strip()))
-    return set(re.findall(r"^\s*\"?([A-Za-z0-9_-]+)\"?\s*:", body, re.MULTILINE))
 
 
 def test_app_js_parses_with_node() -> None:
@@ -110,6 +100,7 @@ def test_every_tab_has_one_panel_and_a_js_route() -> None:
     for name in tabs:
         assert panels[name] == f"panel-{name}"
     assert set(tabs) == allowed
+    assert set(tabs) == {"home", "detect"}
 
 
 def test_jump_targets_are_tabs() -> None:
@@ -120,35 +111,23 @@ def test_jump_targets_are_tabs() -> None:
 
 
 def test_every_action_button_has_a_handler() -> None:
-    handlers = _js_object_keys("const run = {", "}[action]")
+    js = _js()
+    start = js.index("const run = {")
+    body = js[start : js.index("}[action]", start)]
+    handlers = set(re.findall(r'"([A-Za-z0-9_-]+)"\s*:', body))
     actions = set(_values("data-action"))
     assert actions <= handlers
-    # Handlers for screen buttons should have a button (download/send are wired too).
     assert handlers - actions == set()
+    assert handlers == {"detect-score", "export-csv", "export-json"}
+    html = INDEX.read_text(encoding="utf-8")
+    assert "Export CSV" in html
+    assert "Export JSON" in html
+    assert "send" not in handlers
 
 
-def test_every_run_button_routes_to_a_tab_and_the_api() -> None:
-    from fastapi.testclient import TestClient  # noqa: PLC0415
-
-    from ui.server import app  # noqa: PLC0415
-
-    route = _js_object_keys("const TAB_FOR = {", "};")
-    runs = set(_values("data-run"))
-    assert runs and runs <= route
-    assert route <= set(_values("data-tab"))
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    for name in sorted(runs):
-        # An unknown action is 404; a known one must not be (no body needed to route).
-        response = client.post(f"/api/run/{name}", json={"mode": "ready", "kind": "ready"})
-        assert response.status_code != 404, name
-
-
-def test_status_chips_exist_for_js_kinds() -> None:
+def test_status_chips_exist_for_score_action() -> None:
     chips = set(_values("data-chip"))
-    chip_for = _js()
-    start = chip_for.index("const CHIP_FOR = {")
-    kinds = set(re.findall(r':\s*"([a-z0-9-]+)"', chip_for[start : chip_for.index("};", start)]))
-    assert kinds <= chips
+    assert "detect-score" in chips
 
 
 def test_element_ids_used_by_js_exist() -> None:

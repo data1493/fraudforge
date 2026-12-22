@@ -71,6 +71,31 @@ def test_repo_passes_leak_check() -> None:
     assert scan(ROOT, load_private_terms()) == []
 
 
+def test_leak_check_still_scans_detection_and_ui_sources() -> None:
+    scanned = {path.relative_to(ROOT).as_posix() for path in leak_check.iter_files(ROOT)}
+    for rel in (
+        "scripts/leak_check.py",
+        "detection/cli.py",
+        "detection/pipeline.py",
+        "config/fraud_types/dme.yaml",
+        "ui/server.py",
+        "ui/kernel.py",
+        "tests/test_leak_check.py",
+        "tests/test_detection_pipeline.py",
+    ):
+        assert rel in scanned, rel
+    assert "counsel" not in leak_check.SKIP_DIRS
+    assert "commercial" not in leak_check.SKIP_DIRS
+    assert "detection" not in leak_check.SKIP_DIRS
+
+
+def test_leak_check_flags_a_planted_npi_under_detection(tmp_path: Path) -> None:
+    planted = tmp_path / "detection"
+    planted.mkdir()
+    (planted / "cli.py").write_text("npi = '" + "123456" + "7893" + "'\n", encoding="utf-8")
+    assert scan(tmp_path) == ["detection/cli.py:1: npi"]
+
+
 # ---------------------------------------------------------------------------
 # Generic checks
 # ---------------------------------------------------------------------------
