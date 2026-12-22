@@ -1,8 +1,8 @@
-"""Phase 7 local web UI — app, not a stranger CLI.
+"""Local detection web UI — app, not a stranger CLI.
 
 Serves the dark SPA and a thin FastAPI that **imports** allow-listed
-kernel modules. Does not reimplement Strength / package builder / gates in JS.
-Does not open ``.db``. Does not browse external data. explicit approval send is DISABLED.
+kernel modules. Scores billing-code rows and exports ranked review leads
+as CSV or JSON. Does not open ``.db``. Does not browse external data.
 
 Run from repo root::
 
@@ -13,9 +13,9 @@ Not a stranger CLI. See ui/README.md.
 
 Browser safety (local app, no login):
 
-* Locked routes (/api/send, /api/commercial/send, /api/ml-desk/train,
-  /api/ml-desk/promote) answer 403 before routing, for any method, body,
-  case, trailing slash, or percent-encoding.
+* Locked routes (/api/ml-desk/train, /api/ml-desk/promote) answer 403
+  before routing, for any method, body, case, trailing slash, or
+  percent-encoding.
 * Host allowlist on every request (127.0.0.1 / localhost / [::1]); blocks
   DNS-rebinding pages from reading or writing the API.
 * Origin / Referer / Sec-Fetch-Site check on every state-changing request,
@@ -38,49 +38,24 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ui.kernel import (
-    PLAIN_NO_DOWNLOAD,
     UiError,
-    case_search,
-    commercial_surface,
-    diligence,
-    enforcement_timeline,
+    detection_export,
+    detection_score,
+    detection_status,
     get_started,
     health,
     home,
     how_to_run,
-    hunger_rank,
-    list_artifacts,
-    list_progress,
-    list_workspaces,
-    ml_desk,
-    ml_desk_score,
-    detection_export,
-    detection_score,
-    detection_status,
-    package_download,
-    package_preview,
-    people_map,
     refuse_ml_train,
-    refuse_send,
     scrub_public,
-    review_latest,
-    run_demo,
-    run_builder,
-    run_one,
-    save_workspace,
-    similar_npis,
-    watch_list,
-    watch_list_pin,
-    why_this_score,
 )
 
 STATIC = Path(__file__).resolve().parent / "static"
 
-LOCKED_SEND_PATHS = frozenset({"/api/send", "/api/commercial/send"})
 LOCKED_ML_PATHS = frozenset({"/api/ml-desk/train", "/api/ml-desk/promote"})
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -120,9 +95,8 @@ app = FastAPI(
     title="FraudForge",
     version="1.0.0",
     description=(
-        "Local app around the kernel. Calls packages.feedstock_gate, "
-        "packages.package_builder, packages.strength, commercial.wrapper, hunger.ranker. "
-        "No send. No .db. No external data. Not a stranger CLI."
+        "Local detection app. Scores billing-code rows and exports ranked "
+        "review leads as CSV or JSON. No .db. No external data. Not a stranger CLI."
     ),
     docs_url=None,
     redoc_url=None,
@@ -154,7 +128,6 @@ class SizeCap:
                 "detail": {
                     "ok": False,
                     "error": error,
-                    "sent_written": False,
                     "db": False,
                     "external": False,
                 }
@@ -285,7 +258,6 @@ def _refusal(status: int, error: str, **extra: Any) -> JSONResponse:
     detail = {
         "ok": False,
         "error": error,
-        "sent_written": False,
         "db": False,
         "external": False,
         **extra,
@@ -301,21 +273,7 @@ async def local_only_guard(request: Request, call_next):
     served = _served_port(request)
 
     response = None
-    if path in LOCKED_SEND_PATHS:
-        flag = False
-        try:
-            raw = await request.body()
-            if raw and len(raw) <= 65536:
-                import json as _json
-
-                parsed = _json.loads(raw)
-                flag = isinstance(parsed, dict) and bool(parsed.get("explicit_approval"))
-        except Exception:  # noqa: BLE001 - any body still gets the same 403
-            flag = False
-        response = JSONResponse(
-            status_code=403, content={"detail": scrub_public(refuse_send(explicit_approval=flag))}
-        )
-    elif path in LOCKED_ML_PATHS:
+    if path in LOCKED_ML_PATHS:
         response = JSONResponse(status_code=403, content={"detail": scrub_public(refuse_ml_train())})
     else:
         name, port = _split_host(request.headers.get("host", ""))
@@ -392,29 +350,12 @@ async def public_server_error(request: Request, exc: Exception) -> JSONResponse:
                 "ok": False,
                 "status": "failed",
                 "error": "Internal error. See the server console.",
-                "sent_written": False,
                 "db": False,
                 "external": False,
             }
         },
         headers=SECURITY_HEADERS,
     )
-
-
-class BuilderBody(BaseModel):
-    mode: str = Field(default="ready", pattern="^(ready|bounce|pull)$")
-
-
-class RunBody(BaseModel):
-    kind: str | None = None
-    mode: str | None = None
-
-
-class ScoreBody(BaseModel):
-    query: str | None = None
-    batch: str | None = None
-    selected: list[str] | None = None
-    action: str | None = None
 
 
 class DetectionScoreBody(BaseModel):
@@ -428,47 +369,11 @@ class DetectionExportBody(BaseModel):
     format: str | None = None
 
 
-class WatchBody(BaseModel):
-    npi: str | None = None
-    case_id: str | None = None
-    action: str | None = None
-    explicit_approval: bool = False
-    explicit_approval_send_enabled: bool = False
-    unlock_send: bool = False
-    send_enabled: bool = False
-
-
-class WorkspaceBody(BaseModel):
-    name: str | None = None
-    filters: dict[str, Any] | None = None
-    selected_case: str | None = None
-    room: str | None = None
-    layout: dict[str, Any] | None = None
-    action: str | None = None
-    explicit_approval: bool = False
-    explicit_approval_send_enabled: bool = False
-    unlock_send: bool = False
-    send_enabled: bool = False
-
-
-def _explicit_approval_extra(body: WatchBody | WorkspaceBody | None) -> dict[str, Any]:
-    if body is None:
-        return {}
-    return {
-        "explicit_approval": bool(body.explicit_approval),
-        "explicit_approval_send_enabled": bool(body.explicit_approval_send_enabled),
-        "unlock_send": bool(body.unlock_send),
-        "send_enabled": bool(body.send_enabled),
-    }
-
-
 def _refuse_db_query(kernel: str) -> dict[str, Any]:
     return {
         "kernel": kernel,
         "found": False,
         "error": "This room does not accept a db path. --db is emitter-only.",
-        "explicit_approval_send": False,
-        "sent_written": False,
         "db": False,
         "external": False,
     }
@@ -486,20 +391,12 @@ def api_health() -> dict[str, Any]:
 @app.get("/api/home")
 def api_home(request: Request) -> dict[str, Any]:
     """Home. Emitter-only. Never accepts or opens a db path."""
-    if "db" in request.query_params or request.query_params.get("--db"):
+    if _db_query_refused(request):
         raise HTTPException(
             status_code=400,
             detail={
                 "kernel": "ui.kernel.home",
                 "error": "Home does not accept a db path. --db is emitter-only.",
-                "packages_sold": None,
-                "explicit_approval_send": {
-                    "enabled": False,
-                    "label": "Your approval to send",
-                    "locked": True,
-                    "helper": "Lawyer send only · locked here",
-                },
-                "sent_written": False,
                 "db": False,
                 "external": False,
             },
@@ -512,246 +409,27 @@ def api_home(request: Request) -> dict[str, Any]:
             detail={
                 "ok": False,
                 "app_status": "Offline",
-                "sales": "—",
-                "watch": "Watch list · not send",
-                "extra_packs": "Extra packs off",
-                "closed": "Closed · enforced",
-                "case_data_ready": False,
-                "builder_button_label": "Build package",
-                "explicit_approval_send": {
-                    "enabled": False,
-                    "label": "Your approval to send",
-                    "locked": True,
-                    "helper": "Lawyer send only · locked here",
-                },
                 "kernel": "ui.kernel.home",
                 "reachable": False,
                 "status": "offline",
-                "packages_sold": None,
-                "score_is_send": False,
-                "sent_written": False,
                 "db": False,
                 "external": False,
                 "error": str(exc),
             },
         ) from exc
-
-
-@app.post("/api/demo/{kind}")
-def api_demo(kind: str) -> dict[str, Any]:
-    if kind not in {"ready", "bounce"}:
-        raise HTTPException(status_code=404, detail="demo kind must be ready or bounce")
-    try:
-        return run_demo(kind)  # type: ignore[arg-type]
-    except (UiError, OSError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.post("/api/build")
-def api_build(body: BuilderBody | None = None) -> dict[str, Any]:
-    mode = (body.mode if body else "ready")
-    try:
-        return run_builder(mode)  # type: ignore[arg-type]
-    except (UiError, OSError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "status": "failed",
-                "error": str(exc) if isinstance(exc, UiError) else "Package builder failed to read its input.",
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        ) from exc
-
-
-@app.get("/api/review")
-def api_review(record: int = 0) -> dict[str, Any]:
-    """Score the newest draft. A GET never writes: no Progress row, ever.
-
-    ``record`` is accepted for old links but ignored; a cross-site ``<img>``
-    must not be able to add rows. The Review button uses POST /api/run/review.
-    """
-    return review_latest(record=False)
-
-
-def _package_download_refused(preview: dict[str, Any] | None = None) -> dict[str, Any]:
-    display = (preview or {}).get("display") or {}
-    return {
-        "kernel": "ui.kernel.package_download",
-        "found": bool((preview or {}).get("found")),
-        "eligible": False,
-        "download_enabled": False,
-        "helper": display.get("download_helper") or PLAIN_NO_DOWNLOAD,
-        "sent_written": False,
-        "db": False,
-        "external": False,
-        "explicit_approval_send": False,
-        "display": {
-            "title": display.get("title") or "Package preview",
-            "download": display.get("download") or "Download pack",
-            "download_helper": display.get("download_helper") or PLAIN_NO_DOWNLOAD,
-        },
-    }
-
-
-@app.get("/api/preview")
-@app.get("/api/package")
-def api_package(path: str | None = None) -> dict[str, Any]:
-    """Counsel-ready pack preview. Score only after real score_package."""
-    if path is not None and ("\x00" in path or len(path) > 512):
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "found": False,
-                "eligible": False,
-                "download_enabled": False,
-                "error": "Not a package path.",
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        )
-    try:
-        return package_preview(rel_path=path)
-    except (UiError, OSError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "found": False,
-                "eligible": False,
-                "download_enabled": False,
-                "error": str(exc),
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        ) from exc
-
-
-@app.get("/api/package/download")
-def api_package_download(path: str | None = None) -> FileResponse:
-    """Download the kernel-eligible draft. Fail closed. Never a send."""
-    if path is not None and ("\x00" in path or len(path) > 512):
-        raise HTTPException(
-            status_code=400,
-            detail={**_package_download_refused(None), "error": "Not a package path."},
-        )
-    try:
-        preview = package_preview(rel_path=path)
-        packed = package_download(rel_path=path)
-    except (UiError, OSError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={**_package_download_refused(None), "error": "Not a package path."},
-        ) from exc
-    if packed is None:
-        raise HTTPException(status_code=404, detail=_package_download_refused(preview))
-    dest = packed["path"]
-    return FileResponse(
-        path=dest,
-        filename=packed["filename"],
-        media_type=packed["media_type"],
-    )
-
-
-@app.get("/api/commercial")
-def api_commercial() -> dict[str, Any]:
-    """Read-only. The Commercial button records via POST /api/run/commercial."""
-    return commercial_surface(record=False)
 
 
 @app.get("/api/guide")
 @app.get("/api/get-started")
 def api_guide() -> dict[str, Any]:
-    """Get started path. Six steps. Never a send step."""
+    """Get started path for detection, scoring, and CSV/JSON export."""
     return get_started()
-
-
-@app.get("/api/diligence")
-def api_diligence() -> dict[str, Any]:
-    """Honest commercial facts. UNKNOWN stays UNKNOWN. No invented sold."""
-    return diligence()
 
 
 @app.get("/api/how-to-run")
 def api_how_to_run() -> dict[str, Any]:
-    """Buyer-plain clone → venv → uvicorn."""
+    """Clone → venv → uvicorn."""
     return how_to_run()
-
-
-@app.get("/api/hunger")
-def api_hunger() -> dict[str, Any]:
-    try:
-        return hunger_rank()
-    except UiError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "ok": False,
-                "status": "failed",
-                "error": str(exc),
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        ) from exc
-
-
-@app.get("/api/people-map")
-def api_people_map(request: Request, seed: str | None = None) -> dict[str, Any]:
-    """People map. Snapshot only (ui/people_map.v0.json). Never invent edges."""
-    if "db" in request.query_params or request.query_params.get("--db"):
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "kernel": "ui.kernel.people_map",
-                "found": False,
-                "nodes": [],
-                "edges": [],
-                "error": "People map does not accept a db path. --db is emitter-only.",
-                "explicit_approval_send": False,
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        )
-    if seed is not None and (".." in seed or seed.endswith((".db", ".duckdb"))):
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "found": False,
-                "nodes": [],
-                "edges": [],
-                "error": "People map does not accept a db path. --db is emitter-only.",
-                "db": False,
-                "external": False,
-            },
-        )
-    return people_map(seed=seed)
-
-
-@app.get("/api/ml-desk")
-def api_ml_desk() -> dict[str, Any]:
-    """ML desk. Cases + last attempt banner. No invented scores. Not a promote."""
-    return ml_desk()
-
-
-@app.post("/api/ml-desk/score")
-def api_ml_desk_score(body: ScoreBody | None = None) -> dict[str, Any]:
-    """Score now / batch via packages.strength.score_package. Fail closed."""
-    query = None
-    batch = None
-    selected = None
-    action = None
-    if body:
-        query = body.query
-        batch = body.batch
-        selected = body.selected
-        action = body.action
-    return ml_desk_score(
-        query=query, batch=batch, selected=selected, action=action
-    )
 
 
 @app.post("/api/ml-desk/train")
@@ -780,6 +458,17 @@ def api_detection_score(body: DetectionScoreBody | None = None) -> dict[str, Any
         kind = body.kind
         model = body.model
         synthetic = body.synthetic
+    if model is not None and ("\x00" in model or len(model) > 512):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "ok": False,
+                "scored": False,
+                "error": "Not a model path.",
+                "db": False,
+                "external": False,
+            },
+        )
     return detection_score(
         profile=profile, kind=kind, model=model, synthetic=synthetic
     )
@@ -792,172 +481,6 @@ def api_detection_export(body: DetectionExportBody | None = None) -> dict[str, A
     if body and body.format:
         fmt = body.format
     return detection_export(fmt=fmt)
-
-
-@app.get("/api/case-search")
-def api_case_search(request: Request, q: str | None = None) -> dict[str, Any]:
-    """Case search. builder_out / review / demo / fixture only. Never invent hits."""
-    if _db_query_refused(request):
-        raise HTTPException(status_code=400, detail=_refuse_db_query("ui.kernel.case_search"))
-    query = q if q is not None else request.query_params.get("query")
-    return case_search(query=query)
-
-
-@app.get("/api/watch-list")
-def api_watch_list(request: Request) -> dict[str, Any]:
-    """Watch list board. On-call + local pins. Watch ≠ send."""
-    if _db_query_refused(request):
-        raise HTTPException(status_code=400, detail=_refuse_db_query("ui.kernel.watch_list"))
-    return watch_list()
-
-
-@app.post("/api/watch-list")
-def api_watch_list_pin(body: WatchBody | None = None) -> dict[str, Any]:
-    """Pin / unpin local interest. Ignores explicit_approval. Never a send."""
-    npi = body.npi if body else None
-    case_id = body.case_id if body else None
-    action = body.action if body else None
-    return watch_list_pin(
-        npi=npi,
-        case_id=case_id,
-        action=action,
-        explicit_approval=bool(body.explicit_approval) if body else False,
-        extra=_explicit_approval_extra(body),
-    )
-
-
-@app.get("/api/why-this-score")
-def api_why_this_score(request: Request, q: str | None = None) -> dict[str, Any]:
-    """Explain a Package score from real score_package only."""
-    if _db_query_refused(request):
-        raise HTTPException(
-            status_code=400, detail=_refuse_db_query("ui.kernel.why_this_score")
-        )
-    query = q if q is not None else request.query_params.get("query")
-    return why_this_score(query=query)
-
-
-@app.get("/api/enforcement-timeline")
-def api_enforcement_timeline(request: Request, seed: str | None = None) -> dict[str, Any]:
-    """Enforcement events from people_map snapshot only. Never invent."""
-    if _db_query_refused(request):
-        raise HTTPException(
-            status_code=400,
-            detail=_refuse_db_query("ui.kernel.enforcement_timeline"),
-        )
-    if seed is not None and (".." in seed or seed.endswith((".db", ".duckdb"))):
-        raise HTTPException(
-            status_code=400,
-            detail=_refuse_db_query("ui.kernel.enforcement_timeline"),
-        )
-    return enforcement_timeline(seed=seed)
-
-
-@app.get("/api/workspaces")
-def api_workspaces(request: Request) -> dict[str, Any]:
-    """Saved local views. No cloud account."""
-    if _db_query_refused(request):
-        raise HTTPException(
-            status_code=400, detail=_refuse_db_query("ui.kernel.list_workspaces")
-        )
-    return list_workspaces()
-
-
-@app.post("/api/workspaces")
-def api_workspaces_save(body: WorkspaceBody | None = None) -> dict[str, Any]:
-    """Save / drop a named local view. Fail closed. Never a send.
-
-    An invalid name or snapshot is a 400 (the body still lists saved views).
-    """
-    result = save_workspace(
-        name=body.name if body else None,
-        filters=body.filters if body else None,
-        selected_case=body.selected_case if body else None,
-        room=body.room if body else None,
-        layout=body.layout if body else None,
-        action=body.action if body else None,
-        explicit_approval=bool(body.explicit_approval) if body else False,
-        extra=_explicit_approval_extra(body),
-    )
-    if result.pop("invalid", False):
-        raise HTTPException(status_code=400, detail=result)
-    return result
-
-
-@app.get("/api/similar-npis")
-def api_similar_npis(request: Request, npi: str | None = None) -> dict[str, Any]:
-    """Similar NPIs shell. Not wired. Never invent neighbors."""
-    if _db_query_refused(request):
-        raise HTTPException(
-            status_code=400, detail=_refuse_db_query("ui.kernel.similar_npis")
-        )
-    if npi is not None and (".." in npi or npi.endswith((".db", ".duckdb"))):
-        raise HTTPException(
-            status_code=400, detail=_refuse_db_query("ui.kernel.similar_npis")
-        )
-    return similar_npis(npi=npi)
-
-
-@app.get("/api/progress")
-def api_progress() -> dict[str, Any]:
-    return list_progress()
-
-
-@app.get("/api/artifacts")
-def api_artifacts() -> dict[str, Any]:
-    """List Drafts / Ready for review / fixture-flagged outputs. No send."""
-    return list_artifacts()
-
-
-@app.post("/api/run/{action}")
-def api_run(action: str, body: RunBody | None = None) -> dict[str, Any]:
-    """One-click Demo / Build package / Review / Commercial against the kernel."""
-    if action not in {"demo", "build", "builder", "review", "commercial"}:
-        raise HTTPException(
-            status_code=404,
-            detail="run action must be demo, build (or builder), review, or commercial",
-        )
-    kernel_action = "builder" if action in {"build", "builder"} else action
-    try:
-        return run_one(
-            kernel_action,
-            kind=body.kind if body else None,
-            mode=body.mode if body else None,
-        )
-    except UiError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "status": "failed",
-                "error": str(exc),
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        ) from exc
-    except (OSError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "status": "failed",
-                "error": str(exc),
-                "sent_written": False,
-                "db": False,
-                "external": False,
-            },
-        ) from exc
-
-
-@app.post("/api/commercial/send")
-@app.post("/api/send")
-def api_send(request: Request) -> dict[str, Any]:
-    """Always refuse. explicit approval send DISABLED. Does not write sent/.
-
-    No body model on purpose: a malformed or wrong-typed body must still get
-    403, never 422. (The guard middleware answers first in any case.)
-    """
-    payload = refuse_send(explicit_approval=False)
-    raise HTTPException(status_code=403, detail=payload)
 
 
 @app.get("/")
@@ -978,7 +501,7 @@ def main() -> None:
 
     print(
         "FraudForge app\n"
-        "no send; private database not in this clone\n"
+        "detection, scoring, and CSV/JSON lead export\n"
         "http://127.0.0.1:8765"
     )
     uvicorn.run("ui.server:app", host="127.0.0.1", port=8765, reload=False)
