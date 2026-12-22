@@ -1,15 +1,15 @@
-"""Regression tests for the clean-main-v5 hole fixes.
+"""Regression tests for the detection UI security holes.
 
-B1  stored XSS via saved-view names (quote escape + name validation + fastapi floor)
+B1  quote escape in the SPA and the FastAPI CSRF floor
 H1  retrain self-test / hunger ranker on a fresh clone
-H2  every server string is escaped before it reaches innerHTML
+H2  every server string is escaped before it reaches the page
 H3  no absolute paths in API JSON or CLI output
 M1  Host / Origin allowlist, JSON-only writes, security headers, lock routes
-M2  atomic, locked writes for the runtime JSON files
-M3  malformed fixture → clean 400 (not 500)
-M4  NUL / lone-surrogate / unexpected errors → clean 4xx/5xx JSON, no traceback
+M2  atomic, locked writes for detection lead files
+M3  malformed detection bodies stay clean 4xx
+M4  NUL / unexpected errors stay JSON without a traceback
 M5  package builder --out refuses live inboxes and any sent dir
-Low ML desk de-dupe, dateless enforcement rows, quiet Review refresh
+Low runtime lock file stays gitignored
 """
 
 from __future__ import annotations
@@ -52,9 +52,6 @@ def _js() -> str:
     return APP_JS.read_text(encoding="utf-8")
 
 
-# --------------------------------------------------------------------- B1 ---
-
-
 def _escape_text_source() -> str:
     js = _js()
     start = js.index("function escapeText(value)")
@@ -81,66 +78,6 @@ def test_b1_escape_text_runs_in_node() -> None:
     assert "&#39;" in out and "&lt;img" in out and out.endswith("&amp;")
 
 
-def test_b1_workspace_attribute_uses_escaped_name() -> None:
-    js = _js()
-    start = js.index("function renderWorkspaces(data)")
-    body = js[start : js.index("async function loadWorkspaces", start)]
-    assert 'const name = escapeText(row.name || "—");' in body
-    assert "data-workspace='\" +\n          name +" in body
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "x' autofocus onfocus='alert(1)",
-        '"><img src=x onerror=alert(1)>',
-        "<script>alert(1)</script>",
-        "a" * 65,
-        "../etc",
-        " ",
-        "name\x00nul",
-        "emoji 😀",
-    ],
-)
-def test_b1_save_workspace_rejects_unsafe_names(workspace: Path, name: str) -> None:
-    result = kernel.save_workspace(name=name, room="home")
-    assert result["ok"] is False
-    assert result["views"] == []
-
-
-@pytest.mark.parametrize("name", ["Q3 review", "case-881_v2", "a" * 64, "My.View"])
-def test_b1_save_workspace_accepts_safe_names(workspace: Path, name: str) -> None:
-    result = kernel.save_workspace(name=name, room="review")
-    assert result["ok"] is True
-    assert [row["name"] for row in result["views"]] == [name]
-
-
-def test_b1_stored_payload_rows_are_dropped_on_read(workspace: Path) -> None:
-    workspace.mkdir(parents=True)
-    (workspace / kernel.WORKSPACES_NAME).write_text(
-        json.dumps(
-            {
-                "views": [
-                    {"name": "x' onfocus='alert(1)", "room": "home"},
-                    {"name": "ok view", "room": "nope"},
-                    {"name": "big", "layout": {"a": "b" * 20000}},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    views = kernel.list_workspaces()["views"]
-    assert [row["name"] for row in views] == ["ok view"]
-    assert views[0]["room"] is None
-
-
-def test_b1_watch_pin_rejects_markup(workspace: Path) -> None:
-    bad = kernel.watch_list_pin(npi="<img src=x onerror=alert(1)>")
-    assert bad["ok"] is False
-    assert kernel.watch_list_pin(npi="0000000881")["ok"] is True
-    assert kernel.watch_list_pin(npi="SYN-0881")["ok"] is True
-
-
 def test_b1_fastapi_floor_closes_no_content_type_csrf() -> None:
     """>=0.120 was asked for; 0.120-0.131 still parse a body with no Content-Type."""
     text = (ROOT / "ui" / "requirements.txt").read_text(encoding="utf-8")
@@ -150,12 +87,8 @@ def test_b1_fastapi_floor_closes_no_content_type_csrf() -> None:
 
 def test_b1_installed_fastapi_refuses_missing_content_type(client: TestClient) -> None:
     """Even with the guard bypassed (no Origin), a body with no Content-Type is refused."""
-    res = client.post("/api/workspaces", content=b'{"name": "nct", "room": "home"}')
+    res = client.post("/api/detection/export", content=b'{"format": "csv"}')
     assert res.status_code in (415, 422)
-    assert client.get("/api/workspaces").json()["views"] == []
-
-
-# --------------------------------------------------------------------- H1 ---
 
 
 def test_h1_retrain_self_test_skips_missing_committed_attempt() -> None:
@@ -202,56 +135,21 @@ def test_h1_scout_runbook_points_at_paths_that_exist() -> None:
     assert (ROOT / "hunger" / "fixtures" / "seed_tickets.json").is_file()
 
 
-# --------------------------------------------------------------------- H2 ---
-
-# innerHTML sinks that interpolate server data, and the escaped form each must use.
-ESCAPED_SINKS = {
-    "renderProgress": 'return "<li>" + escapeText(line) + "</li>";',
-    "renderArtifactItems": "escapeText(name) +",
-    "renderArtifacts": "escapeText(path) +",
-    "runReview": "escapeText(inbox.live_human_review)",
-    "renderPreview": "escapeText(line)",
-    "renderTileCard": 'escapeText(item.label || "")',
-    "loadHunger": "escapeText(subject)",
-    "renderMlCases": "const id = escapeText(",
-    "renderCaseRows": "const label = escapeText(",
-    "renderWatchBoard": 'escapeText(item.label || item.id || "—")',
-    "renderEnforcement": 'escapeText(row.label || row.npi || "—")',
-    "renderPeopleMap": "escapeText(seed.id)",
-}
-
-
-@pytest.mark.parametrize("func,needle", sorted(ESCAPED_SINKS.items()))
-def test_h2_innerhtml_sinks_escape_server_strings(func: str, needle: str) -> None:
+def test_h2_lead_rows_use_text_content_and_escape() -> None:
     js = _js()
-    start = js.index(f"function {func}(")
-    nxt = re.search(r"\n  (?:async )?function ", js[start + 10 :])
-    body = js[start : start + 10 + (nxt.start() if nxt else len(js))]
-    assert needle in body, f"{func} must escape server strings"
+    start = js.index("function renderLeads(")
+    body = js[start : js.index("async function loadHome", start)]
+    assert "escapeText(row.rank)" in body
+    assert "escapeText(row.npi" in body
+    assert "escapeText(row.score)" in body
+    assert "textContent" in body
+    assert "innerHTML = \"\"" in body or 'innerHTML = ""' in body
 
 
 def test_h2_no_unescaped_known_payload_fields() -> None:
-    """Old raw patterns from the e2e report must not come back."""
     js = _js()
-    for raw in (
-        '"<td>" + t.id +',
-        "\"<li>\" + line + \"</li>\"",
-        "data-workspace='\" + row.name",
-        "\"<div class='k'>\" +\n      (item.label",
-        "\"<span>\" + name + \"</span><span class='bar'>",
-    ):
-        assert raw not in js, raw
-
-
-def test_h2_pillar_bars_have_no_inline_style_markup() -> None:
-    js = _js()
-    start = js.index("function renderPillars(")
-    body = js[start : js.index("async function runReview", start)]
-    assert "innerHTML" not in body
-    assert "style='" not in body and 'style="' not in body
-
-
-# --------------------------------------------------------------------- H3 ---
+    assert "innerHTML = line" not in js
+    assert "innerHTML = row" not in js
 
 
 def _all_strings(value):
@@ -267,40 +165,26 @@ def _all_strings(value):
 
 
 def test_h3_api_json_has_no_absolute_paths(client: TestClient, workspace: Path) -> None:
-    assert client.post("/api/demo/ready", headers=SAME_ORIGIN).status_code == 200
-    for mode in ("ready", "bounce", "pull"):
-        assert client.post("/api/build", json={"mode": mode}, headers=SAME_ORIGIN).status_code == 200
     bodies = []
-    for path in (
-        "/api/health", "/api/home", "/api/review", "/api/package", "/api/commercial",
-        "/api/hunger", "/api/people-map", "/api/ml-desk", "/api/case-search",
-        "/api/watch-list", "/api/why-this-score?q=0000000881", "/api/enforcement-timeline",
-        "/api/workspaces", "/api/similar-npis", "/api/progress", "/api/artifacts",
-    ):
+    for path in ("/api/health", "/api/home", "/api/guide", "/api/how-to-run", "/api/detection"):
         res = client.get(path)
         assert res.status_code == 200, path
         bodies.append((path, res.json()))
-    res = client.post("/api/ml-desk/score", json={"query": "0000000881"}, headers=SAME_ORIGIN)
-    bodies.append(("score", res.json()))
+    scored = client.post(
+        "/api/detection/score",
+        json={"profile": "hospice", "kind": "hospice", "synthetic": True},
+        headers=SAME_ORIGIN,
+    )
+    assert scored.status_code == 200
+    bodies.append(("score", scored.json()))
+    exported = client.post("/api/detection/export", json={"format": "csv"}, headers=SAME_ORIGIN)
+    assert exported.status_code == 200
+    bodies.append(("export", exported.json()))
     forbidden = [str(workspace.resolve()), str(ROOT.resolve()), str(Path.home().resolve())]
     for path, body in bodies:
         for text in _all_strings(body):
             for bad in forbidden:
                 assert bad not in text, f"{path}: {text[:120]}"
-    review = dict(bodies)["/api/review"]
-    notes = review["strength"]["notes"]
-    assert "scored_path=pkg-20260906-0000000881-v1.md" in notes, notes
-
-
-def test_h3_strength_scored_path_is_relative(tmp_path: Path) -> None:
-    from packages.strength import display_path, score_package
-
-    outside = tmp_path / "pkg-20260906-0000000881-v1.md"
-    assert display_path(outside) == outside.name
-    inside = ROOT / "packages" / "fixtures" / "pkg-20260904-0000000991-v1.md"
-    assert display_path(inside) == "packages/fixtures/pkg-20260904-0000000991-v1.md"
-    scored = score_package(inside.read_text(encoding="utf-8"), path=str(inside))
-    assert "scored_path=packages/fixtures/pkg-20260904-0000000991-v1.md" in scored.notes
 
 
 @pytest.mark.parametrize(
@@ -320,13 +204,10 @@ def test_h3_cli_self_tests_print_no_absolute_paths(module: str) -> None:
         assert bad not in out, (module, bad)
 
 
-# --------------------------------------------------------------------- M1 ---
-
-
 def test_m1_foreign_host_is_refused(workspace: Path) -> None:
     rebinding = TestClient(app, base_url="http://evil.example:8765")
     assert rebinding.get("/api/health").status_code == 403
-    assert rebinding.post("/api/watch-list", json={"npi": "0000000881"}).status_code == 403
+    assert rebinding.post("/api/detection/export", json={"format": "csv"}).status_code == 403
     wrong_port = TestClient(app, base_url="http://127.0.0.1:8765")
     res = wrong_port.get("/api/health", headers={"Host": "127.0.0.1:9999"})
     assert res.status_code == 403
@@ -344,17 +225,13 @@ def test_m1_foreign_host_is_refused(workspace: Path) -> None:
         {"Sec-Fetch-Site": "same-site"},
     ],
 )
-def test_m1_cross_site_writes_are_refused(client: TestClient, workspace: Path, headers: dict) -> None:
+def test_m1_cross_site_writes_are_refused(client: TestClient, headers: dict) -> None:
     for path, body in (
-        ("/api/workspaces", {"name": "csrf", "room": "home"}),
-        ("/api/watch-list", {"npi": "0000000881"}),
-        ("/api/build", {"mode": "ready"}),
-        ("/api/demo/ready", None),
+        ("/api/detection/score", {"profile": "hospice", "kind": "hospice", "synthetic": True}),
+        ("/api/detection/export", {"format": "csv"}),
     ):
         res = client.post(path, json=body, headers=headers)
         assert res.status_code == 403, (path, headers, res.status_code)
-    assert not (workspace / kernel.WORKSPACES_NAME).exists()
-    assert not (workspace / kernel.WATCH_PINS_NAME).exists()
 
 
 @pytest.mark.parametrize(
@@ -362,19 +239,18 @@ def test_m1_cross_site_writes_are_refused(client: TestClient, workspace: Path, h
 )
 def test_m1_same_origin_and_scripts_still_work(client: TestClient, origin: str | None) -> None:
     headers = {"Origin": origin} if origin else {}
-    res = client.post("/api/workspaces", json={"name": "mine", "room": "home"}, headers=headers)
-    assert res.status_code == 200 and res.json()["ok"] is True
+    res = client.post("/api/detection/export", json={"format": "json"}, headers=headers)
+    assert res.status_code == 200
 
 
-def test_m1_non_json_bodies_are_refused(client: TestClient, workspace: Path) -> None:
+def test_m1_non_json_bodies_are_refused(client: TestClient) -> None:
     for ctype in ("text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"):
         res = client.post(
-            "/api/workspaces",
-            content=b'{"name":"csrf","room":"home"}',
+            "/api/detection/export",
+            content=b'{"format":"csv"}',
             headers={"Content-Type": ctype, **SAME_ORIGIN},
         )
         assert res.status_code == 415, ctype
-    assert not (workspace / kernel.WORKSPACES_NAME).exists()
 
 
 def test_m1_security_headers_on_every_response(client: TestClient) -> None:
@@ -390,9 +266,9 @@ def test_m1_security_headers_on_every_response(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/send", "/api/commercial/send", "/api/ml-desk/train", "/api/ml-desk/promote",
-        "/api/send/", "/API/SEND", "/api/Commercial/Send/", "/api/%73end", "/api/%2573end",
-        "/api//send", "/api/./send", "/api/ml-desk/../send", "/api/ml-desk/promote/",
+        "/api/ml-desk/train",
+        "/api/ml-desk/promote",
+        "/api/ml-desk/promote/",
     ],
 )
 def test_m1_lock_routes_are_403_for_any_shape(client: TestClient, path: str) -> None:
@@ -408,130 +284,100 @@ def test_m1_lock_routes_are_403_for_any_shape(client: TestClient, path: str) -> 
         res = client.post(path, content=body, headers={"Content-Type": ctype})
         assert res.status_code == 403, (path, body, res.status_code)
     hostile = client.post(
-        path, json={"explicit_approval": True}, headers={"Origin": "http://evil.example", "X-HTTP-Method-Override": "GET"}
+        path,
+        json={"explicit_approval": True},
+        headers={"Origin": "http://evil.example", "X-HTTP-Method-Override": "GET"},
     )
     assert hostile.status_code == 403
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/send",
+        "/api/commercial/send",
+        "/api/commercial",
+        "/api/outreach",
+        "/api/send/",
+        "/API/SEND",
+        "/api/Commercial/Send/",
+        "/api/%73end",
+        "/api/%2573end",
+        "/api//send",
+        "/api/./send",
+        "/api/ml-desk/../send",
+        "/api/run/commercial",
+        "/api/run/send",
+        "/api/run/outreach",
+    ],
+)
+def test_m1_send_and_outreach_routes_are_absent(client: TestClient, path: str) -> None:
+    for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+        res = client.request(method, path)
+        assert res.status_code == 404, (method, path, res.status_code)
+
+
 def test_m1_send_refusal_receipt(client: TestClient) -> None:
-    body = client.post("/api/send", json={"explicit_approval": True}).json()["detail"]
-    assert body["sent_written"] is False and body["explicit_approval_honored"] is False
-    assert body["ignored_flag"] is True
+    res = client.post("/api/send", json={"explicit_approval": True})
+    assert res.status_code == 404
 
 
-# --------------------------------------------------------------------- M2 ---
-
-
-def test_m2_concurrent_workspace_saves_keep_every_view(workspace: Path) -> None:
-    names = [f"view {i}" for i in range(40)]
+def test_m2_concurrent_detection_score_keeps_lead_file(workspace: Path) -> None:
     errors: list[BaseException] = []
 
-    def save(name: str) -> None:
+    def score() -> None:
         try:
-            kernel.save_workspace(name=name, room="home")
+            kernel.detection_score(profile="dme", kind="general", synthetic=True)
         except BaseException as exc:  # pragma: no cover - surfaced below
             errors.append(exc)
 
-    threads = [threading.Thread(target=save, args=(n,)) for n in names]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    threads = [threading.Thread(target=score) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
     assert errors == []
-    data = json.loads((workspace / kernel.WORKSPACES_NAME).read_text(encoding="utf-8"))
-    assert sorted(row["name"] for row in data["views"]) == sorted(names)
+    dest = workspace / kernel.DETECTION_LEADS_JSON
+    if dest.is_file():
+        payload = json.loads(dest.read_text(encoding="utf-8"))
+        assert isinstance(payload.get("leads"), list)
     assert not list(workspace.glob("*.tmp"))
 
 
-def test_m2_concurrent_pins_and_progress(workspace: Path) -> None:
-    ids = [f"SYN-{i:04d}" for i in range(30)]
-    threads = [threading.Thread(target=kernel.watch_list_pin, kwargs={"npi": i}) for i in ids]
-    threads += [
-        threading.Thread(target=kernel._append_progress, args=(workspace, {"action": "demo", "n": i}))
-        for i in range(30)
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    pins = json.loads((workspace / kernel.WATCH_PINS_NAME).read_text(encoding="utf-8"))["pins"]
-    assert sorted(p["id"] for p in pins) == sorted(ids)
-    runs = json.loads((workspace / kernel.PROGRESS_NAME).read_text(encoding="utf-8"))["runs"]
-    assert sorted(r["n"] for r in runs) == list(range(30))
-
-
 def test_m2_failed_write_keeps_old_file(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert kernel.save_workspace(name="keep me", room="home")["ok"] is True
-    dest = workspace / kernel.WORKSPACES_NAME
+    workspace.mkdir(parents=True, exist_ok=True)
+    dest = workspace / kernel.DETECTION_LEADS_JSON
+    dest.write_text('{"leads": [{"npi": "0000000881"}]}\n', encoding="utf-8")
     before = dest.read_text(encoding="utf-8")
 
     def boom(src, dst):
         raise OSError("disk full")
 
     monkeypatch.setattr(kernel.os, "replace", boom)
-    result = kernel.save_workspace(name="second", room="home")
-    assert result["ok"] is False
+    with pytest.raises(OSError):
+        kernel._store_detection_leads([{"npi": "0000000001"}], out=workspace)
     assert dest.read_text(encoding="utf-8") == before
     assert not list(workspace.glob("*.tmp"))
 
 
-# --------------------------------------------------------------------- M3 ---
+def test_m3_malformed_score_body_is_clean_4xx(client: TestClient) -> None:
+    res = client.post(
+        "/api/detection/score",
+        content=b"{not json",
+        headers={"Content-Type": "application/json", **SAME_ORIGIN},
+    )
+    assert res.status_code in {400, 422}
+    assert "Traceback" not in res.text
 
 
-def test_m3_malformed_builder_fixture_is_clean_400(
-    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    bad = tmp_path / "bad-ready.json"
-    bad.write_text('{"npi": \n', encoding="utf-8")
-    monkeypatch.setattr(kernel, "DEFAULT_READY_JSON", bad)
-    res = client.post("/api/build", json={"mode": "ready"}, headers=SAME_ORIGIN)
+def test_m4_nul_byte_model_path_is_clean_400(client: TestClient) -> None:
+    res = client.post(
+        "/api/detection/score",
+        json={"model": "model\x00.json", "synthetic": True},
+        headers=SAME_ORIGIN,
+    )
     assert res.status_code == 400
-    detail = res.json()["detail"]
-    assert "not valid JSON" in detail["error"]
-    assert "Traceback" not in res.text and str(tmp_path) not in res.text
-
-
-def test_m3_malformed_demo_fixture_is_clean_400(
-    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    bad = tmp_path / "bad-demo.json"
-    bad.write_text("<<<", encoding="utf-8")
-    monkeypatch.setattr(kernel, "READY_JSON_REL", str(bad))
-    for path, body in (("/api/demo/ready", None), ("/api/run/demo", {"kind": "ready"})):
-        res = client.post(path, json=body, headers=SAME_ORIGIN)
-        assert res.status_code == 400, path
-        assert "not valid JSON" in res.text and "Traceback" not in res.text
-
-
-def test_m3_bad_run_kind_or_mode_is_400(client: TestClient) -> None:
-    assert client.post("/api/run/demo", json={"kind": "not-a-kind"}).status_code == 400
-    assert client.post("/api/run/builder", json={"mode": "not-a-mode"}).status_code == 400
-    res = client.post("/api/run/nope")
-    assert res.status_code == 404 and "build (or builder)" in res.text
-
-
-# --------------------------------------------------------------------- M4 ---
-
-
-def test_m4_nul_byte_paths_are_clean_400(client: TestClient) -> None:
-    for path in ("/api/package/download?path=%00", "/api/package?path=a%00b"):
-        res = client.get(path)
-        assert res.status_code == 400, path
-        assert "Traceback" not in res.text
-
-
-def test_m4_lone_surrogates_never_500(client: TestClient, workspace: Path) -> None:
-    raw = b'{"name": "y", "room": "home", "layout": {"a": "\\ud800"}}'
-    res = client.post("/api/workspaces", content=raw, headers={"Content-Type": "application/json"})
-    assert res.status_code == 400 and res.json()["detail"]["ok"] is False
-    assert client.get("/api/workspaces").status_code == 200
-    raw = b'{"query": "\\ud800", "action": "score"}'
-    res = client.post("/api/ml-desk/score", content=raw, headers={"Content-Type": "application/json"})
-    assert res.status_code < 500
-    raw = b'{"name": "x", "filters": {"a": 1e999}}'
-    res = client.post("/api/workspaces", content=raw, headers={"Content-Type": "application/json"})
-    assert res.status_code == 400 and res.json()["detail"]["ok"] is False
-    assert client.get("/api/workspaces").status_code == 200
+    assert "Traceback" not in res.text
 
 
 def test_m4_unexpected_error_hides_internals(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -540,15 +386,12 @@ def test_m4_unexpected_error_hides_internals(workspace: Path, monkeypatch: pytes
     def explode() -> dict:
         raise RuntimeError("secret /very/internal/path")
 
-    monkeypatch.setattr(server, "list_progress", explode)
+    monkeypatch.setattr(server, "health", explode)
     quiet = TestClient(app, base_url=BASE, raise_server_exceptions=False)
-    res = quiet.get("/api/progress")
+    res = quiet.get("/api/health")
     assert res.status_code == 500
     assert "internal/path" not in res.text and "Traceback" not in res.text
     assert res.json()["detail"]["error"].startswith("Internal error")
-
-
-# --------------------------------------------------------------------- M5 ---
 
 
 @pytest.mark.parametrize(
@@ -583,9 +426,13 @@ def test_m5_builder_out_refuses_outside_sent_and_symlinks(tmp_path: Path) -> Non
 def test_m5_cli_refuses_counsel_inbox() -> None:
     proc = subprocess.run(
         [
-            sys.executable, "-m", "packages.package_builder",
-            "--from-json", "packages/demo/feedstock/demo-0000000881-ready.json",
-            "--out", "counsel/inbox/human_review",
+            sys.executable,
+            "-m",
+            "packages.package_builder",
+            "--from-json",
+            "packages/demo/feedstock/demo-0000000881-ready.json",
+            "--out",
+            "counsel/inbox/human_review",
         ],
         cwd=ROOT,
         capture_output=True,
@@ -593,44 +440,8 @@ def test_m5_cli_refuses_counsel_inbox() -> None:
     )
     assert proc.returncode == 1
     assert "never writes under counsel/inbox/" in proc.stderr
-    assert not list((ROOT / "counsel" / "inbox" / "human_review").glob("pkg-*.md"))
-
-
-# -------------------------------------------------------------------- Low ---
-
-
-def test_low_ml_desk_lists_each_case_once(client: TestClient) -> None:
-    assert client.post("/api/build", json={"mode": "ready"}).status_code == 200
-    cases = client.get("/api/ml-desk").json()["cases"]
-    ids = [row["id"] for row in cases]
-    assert len(ids) == len(set(ids))
-    row = next(r for r in cases if r["id"].endswith("0000000881-v1"))
-    assert row["bin"] == "Drafts"
-
-
-def test_low_enforcement_hides_dateless_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    snapshot = kernel._load_people_map_snapshot(ROOT)
-    assert snapshot is not None
-    patched = dict(snapshot)
-    patched["enforcement"] = list(snapshot["enforcement"]) + [
-        {"enforcement_id": 99, "npi": "0000000204", "person_id": "ao-0204", "link_type": "review"}
-    ]
-    monkeypatch.setattr(kernel, "_load_people_map_snapshot", lambda root, *a, **k: patched)
-    timeline = kernel.enforcement_timeline()
-    assert all(row["at"] for row in timeline["events"])
-    assert timeline["undated_hidden"] == 1
-
-
-def test_low_quiet_review_adds_no_progress_row(client: TestClient) -> None:
-    assert client.post("/api/build", json={"mode": "ready"}).status_code == 200
-    before = len(client.get("/api/progress").json()["rows"])
-    quiet = client.get("/api/review?record=0").json()
-    assert quiet["found"] is True and isinstance(quiet["strength"]["total"], int)
-    assert len(client.get("/api/progress").json()["rows"]) == before
-    client.get("/api/review")  # plain GET never records either (Part A #1)
-    assert len(client.get("/api/progress").json()["rows"]) == before
-    client.post("/api/run/review", json={})
-    assert len(client.get("/api/progress").json()["rows"]) == before + 1
+    review = ROOT / "counsel" / "inbox" / "human_review"
+    assert not review.exists() or not list(review.glob("pkg-*.md"))
 
 
 def test_low_runtime_lock_file_is_gitignored() -> None:

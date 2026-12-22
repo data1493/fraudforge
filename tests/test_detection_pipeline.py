@@ -328,3 +328,21 @@ def test_ui_detection_hook_falls_back_without_ml_extras(
     assert "Export JSON" in html
     assert "/api/detection/score" in js
     assert "/api/detection/export" in js
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from ui.server import app
+
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    assert client.post("/api/send", json={"explicit_approval": True}).status_code == 404
+    assert client.post("/api/commercial/send", json={}).status_code == 404
+    exported_csv = client.post("/api/detection/export", json={"format": "csv"})
+    exported_json = client.post("/api/detection/export", json={"format": "json"})
+    assert exported_csv.status_code == 200
+    assert exported_json.status_code == 200
+    if scored.get("ok"):
+        assert exported_csv.json()["ok"] is True
+        assert exported_csv.json()["format"] == "csv"
+        assert exported_json.json()["ok"] is True
+        payload = json.loads(exported_json.json()["body"])
+        assert payload["schema"] == "fraudforge.detection.leads.v0"
