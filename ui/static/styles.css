@@ -291,8 +291,6 @@ code {
   font-size: 1.05rem;
   font-weight: 650;
 }
-#download-help { margin-top: 0.65rem; }
-
 .btn-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .btn {
   border: 0;
@@ -331,9 +329,6 @@ code {
 .pillar { display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 0.5rem; align-items: center; font-size: 0.8rem; }
 .bar { height: 0.4rem; background: #1c2228; border-radius: 99px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), #7cf0e4); }
-.triad { display: flex; gap: 0.4rem; margin-top: 0.8rem; flex-wrap: wrap; }
-.triad .chip { text-decoration: none; }
-
 .tile {
   background: var(--glass);
   border: 1px solid var(--line);

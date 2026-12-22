@@ -84,7 +84,6 @@
               "enum": ["feedstock-json", "db"]
             },
             "row_count": { "type": ["integer", "null"], "minimum": 0 },
-            "lawyer_ready_sum": { "type": ["integer", "null"], "minimum": 0 },
             "last_probed_at": { "type": ["string", "null"] },
             "counts": {
               "type": "object",
