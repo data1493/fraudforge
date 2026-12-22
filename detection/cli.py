@@ -7,8 +7,13 @@ Run from the repo root::
     python -m detection.cli train --kind general --synthetic --out /tmp/general.json
     python -m detection.cli score --kind hospice --model /tmp/hospice.ubj --synthetic
     python -m detection.cli export --format csv --out /tmp/leads.csv
+    python -m detection.cli score --kind general --model data/models/medicaid_v29.ubj --synthetic
+    python -m detection.cli score --kind hospice --model data/models/hospice_v29_clean.ubj --synthetic
 
 Native XGBoost files only (``.json`` / ``.ubj``). Pickle models are rejected.
+Do not commit model weights. Optional GitHub Release assets are
+``medicaid_v29.ubj`` and ``hospice_v29_clean.ubj``; train locally with
+``python -m detection.train``. Lead export is CSV or JSON only.
 Synthetic NPIs stay in ``0000000000``–``0000000999``. Ranked leads are review
 aids, not findings.
 """
@@ -876,7 +881,16 @@ def build_parser() -> argparse.ArgumentParser:
         prog="python -m detection.cli",
         description=(
             "List billing-code configs, scan synthetic or user rows, "
-            "train or score General/Hospice XGBoost models, and export ranked leads."
+            "train or score General/Hospice XGBoost models, and export ranked leads "
+            "as CSV or JSON. Do not commit model weights. Optional GitHub Release "
+            "assets: medicaid_v29.ubj and hospice_v29_clean.ubj. Train locally with "
+            "python -m detection.train."
+        ),
+        epilog=(
+            "GitHub Release assets: medicaid_v29.ubj (General/Medicaid) and "
+            "hospice_v29_clean.ubj (Hospice). Download from "
+            "https://github.com/data1493/fraudforge/releases and keep them out of git. "
+            "Train with python -m detection.train. Lead export is CSV or JSON only."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -904,7 +918,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     score = sub.add_parser("score", help="Score rows with a native .json or .ubj model")
     score.add_argument("--kind", choices=("general", "hospice", "medicaid"), default="general")
-    score.add_argument("--model", required=True, help="Native .json or .ubj model")
+    score.add_argument(
+        "--model",
+        required=True,
+        help=(
+            "Native .json or .ubj model. Optional GitHub Release assets: "
+            "medicaid_v29.ubj or hospice_v29_clean.ubj"
+        ),
+    )
     score.add_argument("--synthetic", action="store_true")
     score.add_argument("--input", help="User CSV or JSON rows")
     score.add_argument("--profile", choices=PROFILE_NAMES)
