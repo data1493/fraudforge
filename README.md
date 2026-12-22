@@ -1,41 +1,43 @@
 # FraudForge
 
-**Public Medicaid billing detection: score providers, rank review leads, and export CSV or JSON.**
+**Open-source Medicaid billing detection: query public claims, run XGBoost models, rank review leads, and export CSV or JSON.**
 
-FraudForge scores provider billing from the public HHS Medicaid Provider Spending schema (or the bundled synthetic sample), trains General Medicaid or Hospice XGBoost models, and writes ranked leads. Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
+FraudForge scores provider billing using the public HHS Medicaid Provider Spending schema (or the bundled synthetic sample), trains General Medicaid or Hospice XGBoost models, and exports ranked leads for human review. Detection, scoring, and retraining live here; lawyer-ready reports live in a separate private repository (`data1493/fraudfinder`).
+
+Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
 
 ## What's here, and what's not
 
 > [!IMPORTANT]
 > This repository is a **detection, scoring, and lead-export** toolkit. It runs on **synthetic data** out of the box.
 >
-> **Here:** the detection engine in [`detection/`](detection/); 14 billing-code profiles under [`config/fraud_types/`](config/fraud_types/); leak-safe feature builders; the training script [`python -m detection.train`](detection/train.py) plus optional GitHub Release downloads [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) and [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases); native XGBoost `.ubj` and `.json` models only (`.pkl` is refused); public-file notes in [`docs/DATA_DOWNLOAD.md`](docs/DATA_DOWNLOAD.md); CSV and JSON lead export; the GraphSAGE reference and H200 kit under [`gnn/`](gnn/README.md); synthetic fixtures (NPIs `0000000000`–`0000000999`); a pytest suite that runs in CI.
+> **Here:** the detection engine in [`detection/`](detection/); 14 scrubbed billing-code YAML profiles under [`config/fraud_types/`](config/fraud_types/); leak-safe feature builders; the training script [`python -m detection.train`](detection/train.py) plus optional GitHub Release downloads [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) and [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases); native XGBoost `.ubj` and `.json` models only (`.pkl` is refused); public-file notes in [`docs/DATA_DOWNLOAD.md`](docs/DATA_DOWNLOAD.md); CSV and JSON lead export; the GraphSAGE reference and H200 kit under [`gnn/`](gnn/README.md); synthetic fixtures (NPIs `0000000000`–`0000000999`); a pytest suite that runs in CI.
 >
-> **Not here:** any claims warehouse or real claims, provider, or people data; any trained model or weights in git; any real names, NPIs, or predictions about anyone. Synthetic NPIs stay inside `0000000000`–`0000000999`.
+> **Not here:** any claims warehouse or real claims, provider, or people data; any trained model or weights in git; any real names, NPIs, or predictions about anyone; lawyer-ready reports (those live in private repo `data1493/fraudfinder`). Synthetic NPIs stay inside `0000000000`–`0000000999`.
 
-## Backstory
+## The story
 
-It started with the data. In February 2026 the warehouse held **129,311,270** claims rows and **9,016,784** provider registry records. Scanning ran in chunks so those files could be read without loading the whole extract at once.
+FraudForge started in February 2026 with public HHS/CMS data: **129,311,270** Medicaid claims rows and **9,016,784** NPPES provider registry records. At that scale, the first real engineering job was plumbing—scanning in chunks so the pipeline could work through the whole extract without choking memory.
 
-Then came the models. XGBoost training ran through **v28**. General Medicaid **v29** reached **0.9363** frozen-eval AUC. The leak-free hospice retrain in [PR #52](https://github.com/data1493/fraudforge/pull/52) reached **0.7868** 5-fold CV AUC after `enforcement_status` was removed from the feature list.
+From there came the models. XGBoost ran through **v28** of iteration before General Medicaid **v29** (`medicaid_v29.ubj`) hit **0.9363** frozen-eval AUC (21 features, 400 trees). When we audited the Hospice model for target leakage in PR #52, we stripped `enforcement_status` out of the feature list and retrained cleanly: `hospice_v29_clean.ubj` reached **0.7868** 5-fold CV AUC (40 features, 1,200 trees).
 
-Fraud happens in networks. GraphSAGE trained over **617,520** providers and **15,555,092** links on RunPod H200 GPUs. The national run took about 2h50m on one H200.
+Because billing anomalies often travel in clusters, we also built a GraphSAGE graph neural network across **617,520** providers and **15,555,092** links on rented RunPod H200 GPUs. The national run took about 2h50m on a single H200.
 
-The test that mattered was the April 7 future-like evaluation. That split gave the graph signal **0.00** overlay weight. GraphSAGE stayed a ring explorer. It is not a working detector.
+Then came the test that actually settled it: the April 7 future-like evaluation. On that split, the graph signal earned an overlay weight of **0.00**—it didn't improve the score over the simpler model. So we cut it out of detection and kept GraphSAGE strictly as a ring explorer, not a detector.
 
-This public tree ships the detection code, the synthetic sample, and the GraphSAGE CPU demo. The warehouse, the trained weights, and the H200 logs stay outside git. Optional pretrained native files are GitHub Release assets, not files in this clone.
+This public repo ships the working detection code, the synthetic sample, and the GraphSAGE CPU demo so anyone can run the full loop—query, score, surface leads, and retrain. The claims warehouse, trained weights, and H200 run logs stay outside git, with optional pretrained native `.ubj` models posted as GitHub Release assets.
 
 ## About
 
-FraudForge turns synthetic or user-supplied public billing rows into scored, ranked leads. Scan a billing-code profile, train or score a native XGBoost model, then export the ranked list as CSV or JSON (`fraudforge.detection.leads.v0`).
+FraudForge turns synthetic or user-supplied public billing rows into scored, ranked leads. Pick one of the 14 billing-code profiles, train or score a native XGBoost model, and export the ranked list as CSV or JSON (`fraudforge.detection.leads.v0`).
 
-A high score means "worth a person's time", not proof of anything.
+A high score only means "worth a person's time"—never proof of wrongdoing.
 
 Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
 
 ## Prerequisites
 
-- **Python 3.11.** CI tests on 3.11. Check with `python3.11 --version` (Windows: `py -3.11 --version`). To install it:
+- **Python 3.11.** CI tests on 3.11. Check yours with `python3.11 --version` (Windows: `py -3.11 --version`). To install it:
   - macOS: `brew install python@3.11`, or the installer from [python.org](https://www.python.org/downloads/).
   - Ubuntu/Debian: `sudo apt install python3.11 python3.11-venv` (older releases need the deadsnakes PPA).
   - Windows: `winget install Python.Python.3.11`, or the python.org installer.
@@ -44,7 +46,7 @@ Results are leads for review, not findings of fraud. Never report anyone based o
 
 ## How to use it
 
-Clone this repository and enter the `fraudforge` directory:
+Clone the repository and step into `fraudforge`:
 
 ```bash
 git clone https://github.com/data1493/fraudforge.git
@@ -58,16 +60,16 @@ python -m detection.cli scan --profile dme --kind general --synthetic
 python -m detection.cli export --format csv --synthetic --profile dme --out data/leads.csv
 ```
 
-On Windows, create and activate the virtual environment like this, then run the same `pip`, `pytest`, and `python -m detection.cli` lines:
+On Windows, create and activate the virtual environment like this, then run the same `pip`, `pytest`, and `python -m detection.cli` commands:
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\activate           # PowerShell: .venv\Scripts\Activate.ps1
 ```
 
-`pytest` should end with every test passed. Without Node.js installed you will see `1 skipped`: that is the `node --check ui/static/app.js` test, which CI runs with Node. It is safe to ignore locally.
+`pytest` should pass across the board. Without Node.js installed, you'll see `1 skipped`—that's just the `node --check ui/static/app.js` check that CI runs with Node, and it's safe to ignore locally.
 
-`python -m detection.cli list` prints the 14 billing-code profiles under [`config/fraud_types/`](config/fraud_types/). A synthetic scan prints ranked leads whose NPIs stay in `0000000000`–`0000000999`. Export writes CSV columns `rank,npi,score,profile,kind,label`, or JSON with schema `fraudforge.detection.leads.v0`.
+`python -m detection.cli list` prints the 14 billing-code profiles under [`config/fraud_types/`](config/fraud_types/). A synthetic scan prints ranked leads with fake NPIs in `0000000000`–`0000000999`. Export writes CSV columns `rank,npi,score,profile,kind,label`, or JSON using schema `fraudforge.detection.leads.v0`.
 
 Train and score on the synthetic sample:
 
@@ -81,16 +83,16 @@ python -m detection.train --model general --synthetic --out data/models
 python -m detection.train --model hospice --synthetic --out data/models --format ubj
 ```
 
-Native XGBoost files only (`.ubj` or `.json`). The loader refuses `.pkl` and never unpickles. Listing, scanning, and CSV/JSON export still run without the ML extras; train and score need [requirements-ml.txt](requirements-ml.txt). The training script is `python -m detection.train`.
+Only native XGBoost formats (`.ubj` or `.json`) are supported—the loader refuses `.pkl` files and never unpickles anything. Listing, scanning, and CSV/JSON export work without the ML extras; training and scoring require [requirements-ml.txt](requirements-ml.txt). The standalone training entrypoint is `python -m detection.train`.
 
-Optional pretrained native files are GitHub Release assets. Download [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) (General / Medicaid) and [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases) (Hospice) from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, keep them in a git-ignored folder such as `data/models/`, and score with:
+If you'd rather start with pretrained models, download [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) (General Medicaid) and [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases) (Hospice) from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, place them in a git-ignored folder like `data/models/`, and run:
 
 ```bash
 python -m detection.cli score --kind general --model data/models/medicaid_v29.ubj --synthetic
 python -m detection.cli score --kind hospice --model data/models/hospice_v29_clean.ubj --synthetic
 ```
 
-To train or score from public downloads instead of the synthetic sample, follow [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md). Keep claims, registries, and weights outside git.
+To train or score against real public downloads instead of the synthetic sample, see [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md). Keep claims, registries, and weights outside git.
 
 The GraphSAGE reference and H200 kit live under [`gnn/`](gnn/README.md). Start with the CPU demo:
 
@@ -99,11 +101,11 @@ python -m pip install -r requirements-gnn.txt
 ./gnn/demo.sh
 ```
 
-GPU helpers and CUDA 12.4 pins are in [`gnn/gpu/`](gnn/gpu/README.md). H200 run notes are in [`gnn/H200_NOTES.md`](gnn/H200_NOTES.md). Those files stay optional and are not part of pytest or CI.
+GPU helpers and CUDA 12.4 pins live in [`gnn/gpu/`](gnn/gpu/README.md), and H200 run notes are in [`gnn/H200_NOTES.md`](gnn/H200_NOTES.md). Both are optional and outside pytest/CI.
 
 ## Detection CLI
 
-Run from the repo root:
+Run from the repository root:
 
 ```bash
 python -m detection.cli list
@@ -121,9 +123,9 @@ python -m detection.cli export --format csv --synthetic --out data/leads.csv
 | `score` | Score rows with a native model and rank leads |
 | `export` | Write ranked leads as CSV or JSON |
 
-Pass `--synthetic` to use `detection.synthetic_sample`, or `--input` with a user CSV/JSON of claim or scored rows. Scan and score accept `--out` plus `--format csv` or `--format json`.
+Pass `--synthetic` to use `detection.synthetic_sample`, or `--input` to point at your own CSV/JSON of claim or scored rows. Both `scan` and `score` accept `--out` with `--format csv` or `--format json`.
 
-The engine modules under [`detection/`](detection/) load claims, compute robust z-score signals, build leak-safe training features (`enforcement_status` stays out of the feature list), train, and score. Pipeline outputs are scored CSV tables and a JSON summary.
+The modules under [`detection/`](detection/) handle loading claims, computing robust z-score signals, building leak-safe training features (`enforcement_status` stays out of the feature list), training, and scoring. Outputs are scored CSV tables and a JSON summary.
 
 ## Glossary
 
@@ -135,7 +137,7 @@ The engine modules under [`detection/`](detection/) load claims, compute robust 
 - **lead** — a ranked pattern worth a person's attention. A lead is not an accusation and not a finding. Export labels each row `review lead`.
 - **fixture / synthetic sample** — made-up billing rows generated in memory so scan, train, score, and export run without real data.
 - **native model** — an XGBoost `.ubj` or `.json` file plus a JSON metadata sidecar. `.pkl` files are refused.
-- **external data** — anything that is not in this git tree, such as claim databases, government extracts, and model weights. The docs and tests use the stand-in path `/path/to/external-data` for "a location outside this clone". Keep real data outside the repository and never commit it.
+- **external data** — anything outside this git tree, such as claim databases, government extracts, and model weights. The docs and tests use the stand-in path `/path/to/external-data` to mean "a location outside this clone." Keep real data outside the repository and never commit it.
 
 ## Where to read next
 
@@ -161,24 +163,26 @@ node --check ui/static/app.js     # the browser script parses
 pytest
 ```
 
-In a fresh clone, `python scripts/commit_emails.py` prints `commit_emails: ok (0 commit(s))`. That is normal: it only checks commits you made that are not yet on `origin/main`.
+In a fresh clone, `python scripts/commit_emails.py` prints `commit_emails: ok (0 commit(s))`. That's expected—it only checks local commits that aren't on `origin/main` yet.
 
-`requirements-dev.txt` pulls in `httpx2`. It is not a typo of `httpx`: it is the Pydantic-maintained continuation of HTTPX, and Starlette's test client (used by the app tests) imports `httpx2` and treats plain `httpx` as deprecated.
+`requirements-dev.txt` pulls in `httpx2`. It isn't a typo for `httpx`: it's the Pydantic-maintained continuation of HTTPX, and Starlette's test client (used by the app tests) imports `httpx2` and treats plain `httpx` as deprecated.
 
 ## Data
 
-Government data (OIG LEIE, NPPES, CMS) is not included in this repository and is not covered by the MIT license. Bring your own public files if you want to probe a real dataset. This tree ships the synthetic sample and fixtures only. See [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md).
+Government data (OIG LEIE, NPPES, CMS) isn't included in this repository and isn't covered by the MIT license. Bring your own public files if you want to test against a real dataset—this tree ships only the synthetic sample and fixtures. See [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md).
 
 ## Optional GPU Graph Explorer — GraphSAGE on H200
 
 This repository includes an optional GraphSAGE graph explorer and H200 kit. It is not part of pytest or CI.
 
-Start with the CPU demo in [gnn/README.md](gnn/README.md). That demo trains on a synthetic graph. CPU demo requirements live in `requirements-gnn.txt`, which is optional and separate from core installs (`requirements-ml.txt` and `requirements-dev.txt`).
+Start with the CPU demo in [gnn/README.md](gnn/README.md), which trains on a synthetic graph. Its dependencies live in `requirements-gnn.txt`, kept separate from the core installs (`requirements-ml.txt` and `requirements-dev.txt`).
 
-GPU requirements belong in `gnn/gpu/cuda124.txt`. They stay optional and decoupled from core SQL + XGBoost installs. Launch notes are in [gnn/gpu/README.md](gnn/gpu/README.md).
-
-H200 run notes: [gnn/H200_NOTES.md](gnn/H200_NOTES.md).
+GPU requirements belong in `gnn/gpu/cuda124.txt`, decoupled from core SQL and XGBoost installs. Launch notes are in [gnn/gpu/README.md](gnn/gpu/README.md), and H200 run notes are in [gnn/H200_NOTES.md](gnn/H200_NOTES.md).
 
 To rerun the CPU check with a coding agent, follow [docs/REPLICATE_WITH_YOUR_AGENT.md](docs/REPLICATE_WITH_YOUR_AGENT.md).
 
 Results are a software check on generated data. They are not findings about any provider.
+
+## Use it, fork it, build on it
+
+FraudForge is open source under the MIT license, and it's yours to poke at. Clone it, run the synthetic demo, train your own `.ubj` models, add new billing-code profiles, or fork the detection engine and take it further. Just keep one rule intact: results are leads for review, not findings of fraud. Never report anyone based only on this tool.
