@@ -7,6 +7,9 @@ IP addresses other than loopback and the any-address, credentials and keys,
 cloud project identifiers, personal home-directory and mounted-volume paths,
 and binary, archive, or database files.
 
+Gitignored directories, including workspace virtualenvs such as ``.venv-gnn/``,
+are skipped. A local ignored tree is not part of the repository scan.
+
 Private terms are optional and never live in this repository. Supply them at
 run time, one per line:
 
@@ -27,6 +30,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 import unicodedata
 from dataclasses import dataclass
@@ -38,7 +42,15 @@ ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_FILE_ENV = "FF_PRIVATE_TERMS_FILE"
 PRIVATE_TEXT_ENV = "FF_PRIVATE_TERMS"
 
-SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    ".venv-gnn",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    "node_modules",
+}
 BINARY_SUFFIXES = {
     # images and documents
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".icns", ".bmp", ".pdf",
@@ -440,13 +452,69 @@ def media_findings(path: Path) -> list[str]:
     return found
 
 
+def git_ignored_prefixes(root: Path) -> tuple[str, ...]:
+    """Untracked paths gitignore excludes, with ignored directories collapsed."""
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-files",
+                "-z",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return ()
+    if proc.returncode != 0:
+        return ()
+    prefixes: list[str] = []
+    for raw in proc.stdout.split(b"\0"):
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", errors="surrogateescape").replace("\\", "/").rstrip("/")
+        if rel:
+            prefixes.append(rel)
+    return tuple(prefixes)
+
+
+def is_git_ignored(rel: str, prefixes: tuple[str, ...]) -> bool:
+    for prefix in prefixes:
+        if rel == prefix or rel.startswith(prefix + "/"):
+            return True
+    return False
+
+
 def iter_files(root: Path) -> Iterator[Path]:
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
-            continue
-        yield path
+    ignored = git_ignored_prefixes(root)
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root).as_posix()
+        if rel_dir == ".":
+            rel_dir = ""
+        kept: list[str] = []
+        for name in dirnames:
+            child = f"{rel_dir}/{name}" if rel_dir else name
+            if name in SKIP_DIRS or is_git_ignored(child, ignored):
+                continue
+            kept.append(name)
+        dirnames[:] = kept
+        for name in filenames:
+            rel = f"{rel_dir}/{name}" if rel_dir else name
+            if any(part in SKIP_DIRS for part in Path(rel).parts):
+                continue
+            if is_git_ignored(rel, ignored):
+                continue
+            path = Path(dirpath) / name
+            if path.is_file():
+                found.append(path)
+    yield from sorted(found)
 
 
 def scan(root: Path, private: PrivateTerms | None = None) -> list[str]:

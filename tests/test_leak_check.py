@@ -9,6 +9,7 @@ generic scan of the repository.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,8 @@ def test_leak_check_still_scans_detection_and_ui_sources() -> None:
     assert "counsel" not in leak_check.SKIP_DIRS
     assert "commercial" not in leak_check.SKIP_DIRS
     assert "detection" not in leak_check.SKIP_DIRS
+    assert ".venv-gnn" in leak_check.SKIP_DIRS
+    assert not any(rel == ".venv-gnn" or rel.startswith(".venv-gnn/") for rel in scanned)
 
 
 def test_leak_check_flags_a_planted_npi_under_detection(tmp_path: Path) -> None:
@@ -297,6 +300,18 @@ def test_other_text_suffixes_are_scanned(tmp_path: Path, name: str) -> None:
 def test_skip_dirs_are_not_scanned(tmp_path: Path) -> None:
     _write(tmp_path, ".git/config", "host 10.1.2." + "3\n")
     _write(tmp_path, "__pycache__/x.txt", "host 10.1.2." + "3\n")
+    _write(tmp_path, ".venv-gnn/lib/site.txt", "host 10.1.2." + "3\n")
+    assert scan(tmp_path) == []
+
+
+def test_gitignored_directories_are_not_scanned(tmp_path: Path) -> None:
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / ".gitignore").write_text("ignored-venv/\n", encoding="utf-8")
+    _write(tmp_path, "ignored-venv/lib/site.txt", "host 10.1.2." + "3\n")
+    _write(tmp_path, "keep.txt", "nothing private here\n")
+    scanned = {path.relative_to(tmp_path).as_posix() for path in leak_check.iter_files(tmp_path)}
+    assert "keep.txt" in scanned
+    assert "ignored-venv/lib/site.txt" not in scanned
     assert scan(tmp_path) == []
 
 

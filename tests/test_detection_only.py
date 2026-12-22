@@ -12,6 +12,7 @@ import ast
 import csv
 import io
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,50 @@ DELETE_LANE_TESTS = frozenset(
         "tests/test_phase5_commercial.py",
     }
 )
-SKIP_PARTS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP_PARTS = {
+    ".git",
+    ".venv",
+    ".venv-gnn",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    "node_modules",
+}
+
+
+def _git_ignored_prefixes(root: Path) -> tuple[str, ...]:
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-files",
+                "-z",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory",
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return ()
+    if proc.returncode != 0:
+        return ()
+    prefixes: list[str] = []
+    for raw in proc.stdout.split(b"\0"):
+        if not raw:
+            continue
+        rel = raw.decode("utf-8", errors="surrogateescape").replace("\\", "/").rstrip("/")
+        if rel:
+            prefixes.append(rel)
+    return tuple(prefixes)
+
+
+def _is_git_ignored(rel: str, prefixes: tuple[str, ...]) -> bool:
+    return any(rel == prefix or rel.startswith(prefix + "/") for prefix in prefixes)
 FORBIDDEN_IMPORT_ROOTS = frozenset({"counsel", "commercial"})
 SEND_OUTREACH_PATHS = (
     "/api/send",
@@ -48,10 +92,13 @@ BASE = "http://127.0.0.1:8765"
 
 def _python_files() -> list[Path]:
     files: list[Path] = []
+    ignored = _git_ignored_prefixes(ROOT)
     for path in ROOT.rglob("*.py"):
+        rel = path.relative_to(ROOT).as_posix()
         if any(part in SKIP_PARTS for part in path.parts):
             continue
-        rel = path.relative_to(ROOT).as_posix()
+        if _is_git_ignored(rel, ignored):
+            continue
         if rel in DELETE_LANE_TESTS:
             continue
         files.append(path)
