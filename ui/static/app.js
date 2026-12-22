@@ -827,6 +827,9 @@
       "ml-search": loadMlDesk,
       "ml-batch": runMlBatch,
       "ml-promote": refuseMlPromote,
+      "ml-detect-score": runDetectScore,
+      "ml-export-csv": () => runDetectExport("csv"),
+      "ml-export-json": () => runDetectExport("json"),
       "case-search": loadCaseSearch,
       "watch-pin": pinWatch,
       "watch-unpin": unpinWatch,
@@ -1261,6 +1264,119 @@
     }
   }
 
+  function renderDetectLeads(data, state) {
+    const helpEl = document.getElementById("ml-detect-help");
+    const body = document.getElementById("ml-detect-body");
+    if (state === "running") {
+      if (helpEl) {
+        helpEl.hidden = false;
+        helpEl.textContent = "Running…";
+      }
+      if (body) {
+        body.hidden = true;
+        body.innerHTML = "";
+      }
+      return;
+    }
+    const leads = (data && data.leads) || [];
+    const helper =
+      (data && data.display && data.display.helper) ||
+      (data && data.error) ||
+      "No ranked leads yet — score synthetic rows first";
+    if (!leads.length) {
+      if (helpEl) {
+        helpEl.hidden = false;
+        helpEl.textContent = helper;
+      }
+      if (body) {
+        body.hidden = true;
+        body.innerHTML = "";
+      }
+      return;
+    }
+    if (helpEl) {
+      helpEl.hidden = false;
+      helpEl.textContent = helper;
+    }
+    if (!body) return;
+    body.hidden = false;
+    body.innerHTML = "";
+    leads.slice(0, 12).forEach((row) => {
+      const line = document.createElement("p");
+      line.className = "lede";
+      line.textContent =
+        "Rank " +
+        escapeText(row.rank) +
+        " · " +
+        escapeText(row.npi || "") +
+        " · score " +
+        escapeText(row.score);
+      body.appendChild(line);
+    });
+  }
+
+  async function loadDetectStatus() {
+    try {
+      const data = await api("/api/detection");
+      renderDetectLeads(data);
+      setChips("ml-detect-score", data && data.ml_ready ? "ready" : "blocked");
+    } catch (err) {
+      renderDetectLeads({
+        leads: [],
+        error: failText(err),
+        display: { helper: failText(err) },
+      });
+      setChips("ml-detect-score", STATUS.blocked);
+    }
+  }
+
+  async function runDetectScore() {
+    setChips("ml-detect-score", STATUS.running);
+    renderDetectLeads({}, "running");
+    try {
+      const data = await api("/api/detection/score", {
+        method: "POST",
+        body: JSON.stringify({ profile: "hospice", kind: "hospice", synthetic: true }),
+      });
+      const status = data && data.scored ? STATUS.done : STATUS.blocked;
+      setChips("ml-detect-score", status);
+      renderDetectLeads(data);
+    } catch (err) {
+      setChips("ml-detect-score", STATUS.blocked);
+      renderDetectLeads({
+        ok: false,
+        scored: false,
+        leads: [],
+        error: failText(err),
+        display: { helper: failText(err) },
+      });
+    }
+  }
+
+  async function runDetectExport(fmt) {
+    setChips("ml-detect-score", STATUS.running);
+    try {
+      const data = await api("/api/detection/export", {
+        method: "POST",
+        body: JSON.stringify({ format: fmt }),
+      });
+      const status = data && data.ok ? STATUS.done : STATUS.blocked;
+      setChips("ml-detect-score", status);
+      renderDetectLeads({
+        leads: (data && data.leads) || [],
+        error: data && data.error,
+        display: (data && data.display) || {},
+      });
+    } catch (err) {
+      setChips("ml-detect-score", STATUS.blocked);
+      renderDetectLeads({
+        leads: [],
+        error: failText(err),
+        display: { helper: failText(err) },
+      });
+    }
+  }
+
   document.body.addEventListener("click", (event) => {
     const seed = event.target.closest("[data-seed]");
     if (seed) {
@@ -1684,6 +1800,7 @@
   loadDiligence();
   loadPeopleMap();
   loadMlDesk();
+  loadDetectStatus();
   loadCaseSearch();
   loadWatchList();
   loadWhyScore();
