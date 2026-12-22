@@ -1,6 +1,6 @@
 # Public data downloads
 
-The detection engine trains and scores from **official public files**. Download them yourself from the publishers below. This repository does not ship claims, exclusions, NPI registries, trained weights, or any shared database.
+The detection engine trains and scores from **official public files**. Download them yourself from the publishers below. This repository does not ship claims, exclusions, NPI registries, trained weights in git, or any shared database.
 
 Keep downloads in a local folder that git ignores (for example `data/raw/`). Do not commit the files.
 
@@ -64,6 +64,13 @@ Hospice organizations typically carry taxonomy `251G00000X`. The trainer uses th
 - No private extract, mount, or shared drive
 - No LEIE, NPPES, Medicaid, or Medicare dump in git
 - No trained `.json` / `.ubj` weights in git
+
+Do not commit model weights. Optional pretrained native XGBoost files are GitHub Release assets, not files in this tree:
+
+- [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) — General / Medicaid model
+- [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases) — Hospice model
+
+Download those assets from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, keep them in a git-ignored folder such as `data/models/`, and score with `python -m detection.cli score --model`. You can also train locally with `python -m detection.train`.
 
 Train locally after you download the public files, or train on the synthetic sample:
 

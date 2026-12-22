@@ -6,6 +6,7 @@ data/
 .env
 .env.*
 .venv/
+.venv-gnn/
 venv/
 __pycache__/
 *.py[cod]
