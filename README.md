@@ -113,6 +113,8 @@ The engine modules under `detection/` load claims, compute robust z-score signal
 | [requirements-ml.txt](requirements-ml.txt) | XGBoost, pandas, and related detection extras |
 | [config/fraud_types/](config/fraud_types/) | The 14 billing-code profiles used by `list` and `scan` |
 | [detection/](detection/) | Scoring, features, native models, synthetic sample, and the CLI |
+| [gnn/](gnn/README.md) | Scrubbed 2-layer GraphSAGE reference and the synthetic CPU demo |
+| [docs/REPLICATE_WITH_YOUR_AGENT.md](docs/REPLICATE_WITH_YOUR_AGENT.md) | Copy-paste instructions to rebuild the GraphSAGE CPU check from public files |
 
 ## Checks
 
@@ -132,3 +134,17 @@ In a fresh clone, `python scripts/commit_emails.py` prints `commit_emails: ok (0
 ## Data
 
 Government data (OIG LEIE, NPPES, CMS) is not included in this repository and is not covered by the MIT license. Bring your own public files if you want to probe a real dataset. This tree ships the synthetic sample and fixtures only. See [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md).
+
+## Optional GPU Graph Explorer — GraphSAGE on H200
+
+This repository includes an optional GraphSAGE graph explorer. It is not part of pytest or CI.
+
+Start with the CPU demo in [gnn/README.md](gnn/README.md). That demo trains on a synthetic graph. CPU demo requirements live in `requirements-gnn.txt`, which is optional and separate from core installs (`requirements-ml.txt` and `requirements-dev.txt`).
+
+GPU requirements belong in `gnn/gpu/cuda124.txt`. They stay optional and decoupled from core SQL + XGBoost installs.
+
+H200 run notes: [gnn/H200_NOTES.md](gnn/H200_NOTES.md).
+
+To rerun the CPU check with a coding agent, follow [docs/REPLICATE_WITH_YOUR_AGENT.md](docs/REPLICATE_WITH_YOUR_AGENT.md).
+
+Results are a software check on generated data. They are not findings about any provider.

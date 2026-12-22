@@ -1,0 +1,8 @@
+# CPU stack for the scrubbed GraphSAGE reference in gnn/.
+# The app, the pytest suite, and CI do not install this file.
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.4
+xgboost>=2.0
+torch>=2.2
+torch-geometric>=2.5
