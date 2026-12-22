@@ -1,0 +1,40 @@
+name: specialty_drug
+description: >
+  Unclassified and specialty drug code abuse — providers billing J3490/J3590
+  (not otherwise classified injectable/oral drugs) to obscure identity of
+  administered drugs, enabling kickback schemes, compound drug fraud,
+  off-label upcoding, and phantom drug billing.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  - J3490   # Unclassified drugs (injectable NEC)
+  - J3590   # Unclassified biologics
+  - J9999   # Not otherwise classified, antineoplastic drugs
+  - J7799   # Not otherwise classified, drug or biological, oral
+  - J8999   # Prescription drug, oral, chemotherapy, NEC
+
+signal_weights:
+  z_paid:            0.30   # Inflated billing per unit is the primary signal
+  z_claims:          0.05
+  z_claims_per_bene: 0.10
+  z_paid_per_claim:  0.40   # Extreme paid-per-claim = phantom or inflated drugs
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.05
+  z_temporal:        0.05
+
+taxonomy_hints:
+  - "Pharmacy"
+  - "Hospital"
+  - "Infusion"
+  - "Specialty Pharmacy"
+  - "Oncology"
+  - "Chemotherapy"
+  - "Ambulatory Infusion"
+  - "Compounding Pharmacy"
+
+min_claims: 5
+min_beneficiaries: 3
+
+combined_weights:
+  ml: 0.75        # ML dominates: pipeline signal is noisy for hospital/infusion providers
+  pipeline: 0.25

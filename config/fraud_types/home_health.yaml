@@ -1,0 +1,70 @@
+name: home_health
+description: >
+  Home health billing fraud — upcoding visit intensity, billing for services not
+  rendered, false certification of homebound status, unbundling skilled nursing
+  and therapy visits, and straw ownership with kickback supply patterns.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  - "0551"  # Home health skilled nursing visit (revenue code)
+  - "0421"  # Home health physical therapy visit (revenue code)
+  - Q5001   # Hospice/home care in patient home (per diem)
+  - G0154   # Home health aide services per visit (direct patient care)
+  - G0155   # Home health aide, licensed — per visit
+  - G0299   # Direct skilled nursing for home health — RN
+  - G0300   # Direct skilled nursing for home health — LPN/LVN
+  - T1019   # Personal care services, per 15 minutes
+  - T1020   # Personal care services, per diem
+  - T1021   # Home health aide or CNA, per visit
+  - G0156   # Home health aide services — full visit
+  - S9122   # Home health aide or chore worker, per hour
+  - S9123   # Skilled nursing care in home, per hour
+  - T1002   # RN Services, up to 15 min, Private Duty Nursing
+  - T1003   # LPN/LVN Services, up to 15 min, Private Duty Nursing
+  - T1004   # RN Services, per diem, Private Duty Nursing
+  - S5125   # Attendant care services, per 15 min
+  - S5126   # Attendant care services, per diem
+  - S9124   # Skilled nursing care in home, per visit
+  - G0151   # Physical therapy in home health, per visit
+  - G0152   # Occupational therapy in home health, per visit
+  - G0153   # Speech-language pathology in home health, per visit
+
+signal_weights:
+  # Home health fraud hallmarks: visit stuffing (excessive visits per patient)
+  # and billing services not rendered (ghost visits).  Key signals:
+  #  - z_claims_per_bene: the PRIMARY signal (visit stuffing = many claims/patient)
+  #  - z_claims: raw visit volume elevated in large fraud operations
+  #  - z_spike: rapid agency ramp-up is a licensure fraud indicator
+  #  - z_hcpcs_breadth: fraudulent HHAs use a narrow set of aide/nursing codes
+  z_paid:            0.08   # Managed care often shows $0 paid — de-emphasize further
+  z_claims:          0.22   # Visit volume remains important
+  z_claims_per_bene: 0.30   # Visit stuffing — boosted from 0.25 (primary signal)
+  z_paid_per_claim:  0.05   # Per-visit rate is regulated; less discriminatory
+  z_hcpcs_breadth:   0.12   # Narrow codes = aide-only mills; boosted slightly
+  z_spike:           0.15   # Rapid ramp-up then decline = fraud pattern
+  z_temporal:        0.08   # Secondary temporal signal
+
+# Fraud pattern notes:
+# - Agencies billing > 40 visits/patient/year warrant review
+# - Billing G0154/T1021 (aide) with zero G0299/G0300 (skilled nursing) in a certified HHA = aide-mill
+# - Multiple agencies sharing the same physical address = shared-ownership pattern
+fraud_pattern_notes:
+  visit_stuffing_proxy: "z_claims_per_bene > 15 + z_hcpcs_breadth < 0"
+  aide_only_pattern: "hcpcs_mix dominated by T1021/G0154/G0156"
+  address_sharing: "flagged via shared-address graph score"
+
+taxonomy_hints:
+  - "Home Health"
+  - "Home Health Agency"
+  - "Visiting Nurse"
+  - "Home Care"
+  - "Private Duty"
+  - "Personal Care"
+  - "Attendant Care"
+
+min_claims: 50
+min_beneficiaries: 5
+
+combined_weights:
+  ml: 0.60        # HH density_pattern feature improves ML for this specialty
+  pipeline: 0.40

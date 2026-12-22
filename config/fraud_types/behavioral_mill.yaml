@@ -1,0 +1,38 @@
+name: behavioral_mill
+description: >
+  Behavioral health mill fraud — high-volume Medicaid billing mills using
+  HCPCS codes specific to community mental health and habilitation services.
+  Patterns: ghost clients billed for T1016 case management in bulk, peer services
+  billed round-the-clock, psychoeducation and skills training sessions fabricated,
+  therapeutic behavioral services (H2019) gang-billed across shared beneficiary pools.
+  Excludes standard E&M psychotherapy codes to prevent population dilution.
+payers: [medicaid]
+
+hcpcs_codes:
+  - T1016   # Case management, per 15 min
+  - H0038   # Self-help/peer services, per 15 min
+  - H2027   # Psychoeducation, per 15 min
+  - H2014   # Skills training and development, per 15 min
+  - H2019   # Therapeutic behavioral services, per 15 min
+
+combined_weights:
+  ml: 0.50        # Tight peer group makes pipeline highly reliable; equal weighting
+  pipeline: 0.50
+
+signal_weights:
+  z_paid:            0.15
+  z_claims:          0.20
+  z_claims_per_bene: 0.30   # Ghost billing = extreme visits/patient ratio
+  z_paid_per_claim:  0.15
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.10
+  z_temporal:        0.05
+
+taxonomy_hints:
+  - "Behavioral Health"
+  - "Community Mental Health"
+  - "Substance Abuse"
+  - "Mental Health"
+
+min_claims: 10
+min_beneficiaries: 5

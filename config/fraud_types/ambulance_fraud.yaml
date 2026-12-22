@@ -1,0 +1,29 @@
+name: ambulance_fraud
+description: "Ambulance billing fraud — medically unnecessary transports"
+payers:
+- medicare
+- medicaid
+hcpcs_codes:
+- A0426   # Ambulance service, advanced life support, non-emergency transport, level 1
+- A0427   # Ambulance service, advanced life support, emergency transport, level 1
+- A0428   # Ambulance service, basic life support, non-emergency transport
+- A0429   # Ambulance service, basic life support, emergency transport
+- T2005   # Non-emergency transport; stretcher van
+- T2001   # Non-emergency transport; patient/individual
+- A0130   # Non-emergency transportation; wheelchair van
+- A0999   # Unlisted ambulance service
+taxonomy_hints:
+  - "Ambulance"
+  - "Medical Transport"
+  - "NEMT"
+  - "Non-Emergency Medical Transport"
+signal_weights:
+  z_paid: 0.2
+  z_claims: 0.15
+  z_claims_per_bene: 0.2
+  z_paid_per_claim: 0.15
+  z_hcpcs_breadth: 0.15
+  z_spike: 0.15
+  z_temporal: 0.1
+min_claims: 50
+min_beneficiaries: 5

@@ -1,0 +1,41 @@
+name: behavioral
+description: >
+  Standard behavioral and mental health E&M fraud — credential misrepresentation,
+  upcoding psychotherapy hour-lengths (90834 to 90837), unlicensed practitioners
+  billing under a supervisor NPI, and phantom diagnostic evaluations.
+  Uses standard E&M psychotherapy codes only. For mill-specific fraud patterns
+  (T1016/H0038/H2019 bulk billing) see behavioral_mill.yaml.
+payers: [medicaid]
+
+hcpcs_codes:
+  - H0015   # Alcohol and/or drug services, intensive outpatient — per hour
+  - H0004   # Behavioral health counseling and therapy, per 15 min
+  - H2011   # Crisis intervention service, per 15 min
+  - H0031   # Mental health assessment, by non-physician
+  - H0032   # Mental health service plan development
+  - H2012   # Behavioral health day treatment, per hour
+  - H2013   # Psychiatric residential treatment, per day
+  - "90791"   # Psychiatric diagnostic evaluation
+  - "90837"   # Psychotherapy, 60 min with patient
+  - "90834"   # Psychotherapy, 45 min with patient
+
+signal_weights:
+  z_paid:            0.15
+  z_claims:          0.15
+  z_claims_per_bene: 0.20
+  z_paid_per_claim:  0.30   # Upcoding = inflated paid-per-session signal
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.10
+  z_temporal:        0.05
+
+taxonomy_hints:
+  - "Behavioral Health"
+  - "Mental Health"
+  - "Psychiatric"
+  - "Community Mental Health"
+  - "Substance Abuse"
+  - "Counseling"
+  - "Psychology"
+
+min_claims: 10
+min_beneficiaries: 5

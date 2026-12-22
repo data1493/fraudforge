@@ -1,0 +1,60 @@
+name: hospice
+description: >
+  Hospice billing fraud — GIP (General Inpatient) upcoding, billing for medically
+  ineligible patients, unbundling per-diem codes, billing deceased beneficiaries,
+  and excessive live discharge rates indicating non-terminal admissions.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  # UB-04 institutional revenue codes — GIP-heavy hospice billing often uses these
+  - "0659"  # General Inpatient Care (GIP) — primary institutional GIP revenue code
+  - "0650"  # Routine Home Care (per diem) — institutional billing
+  - "0651"  # Continuous Home Care (per diem) — institutional billing
+  - "0652"  # Continuous Home Care (per diem) — institutional billing
+  - "0655"  # Inpatient Respite Care (per diem) — institutional billing
+  # Professional/outpatient HCPCS procedure codes
+  - G0182   # Hospice care, services from physician or NP — all services
+  - Q5010   # Hospice care provided in long-term care facility (per diem)
+  - S9126   # Hospice care, routine home care (per diem)
+  - S9127   # Hospice care, continuous home care (per diem)
+  - S9128   # Hospice care, inpatient respite care (per diem)
+  - S9129   # Hospice care, general inpatient care — GIP (per diem)
+  - "99377"   # Hospice care oversight, physician — initial
+  - "99378"   # Hospice care oversight, physician — subsequent
+  - Q5001   # Hospice care in patient home (per diem) — overlaps home health
+
+signal_weights:
+  # GIP (General Inpatient) bills at $750-900/day vs $147-159/day for routine.
+  # Key discriminators: per-claim payment (GIP vs routine) and per-patient claim
+  # density (fraudulent GIP mills generate daily billing for large panels).
+  z_paid:            0.20   # Total billing volume — strong but not primary
+  z_claims:          0.15   # Claim count — moderate signal
+  z_claims_per_bene: 0.25   # Claims per patient — GIP mills bill daily; boosted from 0.15
+  z_paid_per_claim:  0.25   # GIP days billed at 6-8x routine rate — primary cost signal
+  z_hcpcs_breadth:   0.05   # Legit hospice uses few codes — keep low
+  z_spike:           0.05   # Less relevant than sustained overbilling
+  z_temporal:        0.05   # Less relevant here
+
+# Fraud pattern notes (for analyst reference):
+# - Billing solely 0659 (GIP) with no 0650 (routine) is a red flag
+# - Live discharge rate > 25% suggests non-terminal admissions
+# - GIP billing to patients in SNF/ALF without SNF waiver = billing violation
+# - Rapid patient ramp-up in first 6 months then plateau = enrollment mill
+fraud_pattern_notes:
+  gip_ratio_flag: "billing_code_0659_fraction > 0.4"
+  routine_avoidance: "no_0650_in_claim_mix"
+  live_discharge_proxy: "high_z_claims_per_bene + stable_total_benes"
+
+taxonomy_hints:
+  - "Hospice"
+  - "Palliative"
+  - "End of Life"
+  - "Home Health Agency"
+  - "Continuous Care"
+
+min_claims: 50
+min_beneficiaries: 5
+
+combined_weights:
+  ml: 0.60
+  pipeline: 0.40

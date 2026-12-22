@@ -1,0 +1,49 @@
+name: telehealth
+description: >
+  Telehealth billing fraud — billing in-person visits as telehealth, billing for
+  services never rendered via phone/video, upcoding E/M complexity, billing
+  Medicare for remote patient monitoring of non-enrolled patients.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  - "99421"  # Online digital E/M, 5-10 minutes
+  - "99422"  # Online digital E/M, 11-20 minutes
+  - "99423"  # Online digital E/M, 21+ minutes
+  - "99441"  # Telephone E/M, 5-10 minutes
+  - "99442"  # Telephone E/M, 11-20 minutes
+  - "99443"  # Telephone E/M, 21-30 minutes
+  - "99451"  # Interprofessional telephone/internet consult, medical consultant
+  - "99452"  # Interprofessional telephone/internet consult, treating physician
+  - "99453"  # Remote monitoring, setup
+  - "99454"  # Remote monitoring, device supply & transmission
+  - "99457"  # Remote patient monitoring, 20 min/month
+  - "99458"  # Remote patient monitoring, additional 20 min
+  - G2010    # Remote evaluation, pre-recorded patient info
+  - G2012    # Brief communication technology-based service (virtual check-in)
+  - G2061    # Qualified non-physician health care professional online digital E/M
+  - G2062    # Qualified non-physician online digital E/M, 11-20 min
+  - G2063    # Qualified non-physician online digital E/M, 21+ min
+  - G2250    # Remote assessment of recorded video/images submitted by patient
+  - G2251    # Brief communication technology-based service by physician
+  - G2252    # Brief communication technology-based service, 11-20 min
+
+signal_weights:
+  z_paid:            0.15
+  z_claims:          0.20   # Volume of telehealth encounters = primary signal
+  z_claims_per_bene: 0.20   # Excessive encounters per patient
+  z_paid_per_claim:  0.15
+  z_hcpcs_breadth:   0.10
+  z_spike:           0.10
+  z_temporal:        0.10
+
+taxonomy_hints:
+  - "Telehealth"
+  - "Telemedicine"
+  - "Virtual"
+  - "Family Medicine"
+  - "Internal Medicine"
+  - "Psychiatry"
+  - "Mental Health"
+
+min_claims: 50
+min_beneficiaries: 10

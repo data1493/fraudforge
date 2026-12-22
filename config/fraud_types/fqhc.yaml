@@ -1,0 +1,40 @@
+name: fqhc
+description: >
+  Federally Qualified Health Center fraud — family-controlled multi-site billing mills,
+  phantom visits, credential misrepresentation, and coordinated T1015/E&M upcoding.
+  Primary vector: high-volume same-day visits across many beneficiaries,
+  unbundled behavioral health with routine E&M, and unclassified drug billing (J3490).
+payers: [medicaid]
+
+hcpcs_codes:
+  - T1015   # FQHC visit — primary billing code (per-visit encounter rate)
+  - "99213"  # Office visit, established patient, low complexity
+  - "99214"  # Office visit, established patient, moderate complexity
+  - "99215"  # Office visit, established patient, high complexity
+  - H2019   # Therapeutic behavioral services, per 15 min
+  - H0038   # Self-help/peer services, per 15 min
+  - J3490   # Unclassified drug (frequent in FQHC pharmacy fraud)
+  - G0466   # FQHC visit, new patient
+  - G0467   # FQHC visit, established patient
+  - G0468   # FQHC visit, IPPE (Initial Preventive Physical Exam)
+  - G0469   # FQHC visit, behavioral health, new patient
+  - G0470   # FQHC visit, behavioral health, established patient
+
+signal_weights:
+  z_paid:            0.10
+  z_claims:          0.15
+  z_claims_per_bene: 0.25   # phantom visits show up here most sharply
+  z_paid_per_claim:  0.20   # per-visit rate manipulation
+  z_hcpcs_breadth:   0.10
+  z_spike:           0.10
+  z_temporal:        0.10
+
+taxonomy_hints:
+  - "Federally Qualified Health Center"
+  - "FQHC"
+  - "Community Health Center"
+  - "Rural Health Clinic"
+  - "Community Mental Health Center"
+
+min_claims: 50
+min_beneficiaries: 20
