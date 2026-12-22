@@ -1,0 +1,68 @@
+name: genetic
+description: >
+  Genetic/molecular testing fraud — unnecessary genomic panels ordered without
+  clinical indication, kickback schemes between labs and marketers, billing
+  for tests not performed, and cancer genomic screening to asymptomatic Medicare
+  beneficiaries (Cologuard fraud, pharmacogenomics upcoding).
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  - "81162"  # BRCA1/2 sequencing and duplication/deletion analysis
+  - "81163"  # BRCA1 sequencing
+  - "81164"  # BRCA1 duplication/deletion
+  - "81165"  # BRCA2 sequencing
+  - "81171"  # APC (FAP) gene sequencing
+  - "81200"  # ASPA (Canavan disease) gene
+  - "81201"  # APC gene (familial adenomatous polyposis) — full sequence
+  - "81202"  # APC gene — known familial variant
+  - "81203"  # APC gene — duplication/deletion
+  - "81210"  # BRAF gene
+  - "81211"  # BRCA1 — known variant
+  - "81235"  # EGFR — common variants
+  - "81270"  # JAK2 gene
+  - "81279"  # JAK2 sequence analysis
+  - "81401"  # Molecular pathology tier 2
+  - "81402"  # Molecular pathology tier 3
+  - "81403"  # Molecular pathology tier 4
+  - "81404"  # Molecular pathology tier 5
+  - "81405"  # Molecular pathology tier 6
+  - "81406"  # Molecular pathology tier 7
+  - "81407"  # Molecular pathology tier 8
+  - "81408"  # Molecular pathology tier 9
+  - "81440"  # Nuclear gene sequencing panel
+  - "81442"  # Noonan spectrum disorder panel
+  - "81443"  # Genomic sequencing panel — hereditary colon cancer
+  - "81450"  # Targeted genomic sequence analysis panel, hematologic malignancy
+  - "81455"  # Targeted genomic sequence analysis, solid organ neoplasm
+  - "81519"  # Oncology breast, mRNA gene expression profiling
+  - "81521"  # Oncology breast, FISH analysis
+  - "81522"  # Oncology breast, mRNA, 50 gene
+  - "81528"  # Colorectal cancer screening (Cologuard)
+  - "81595"  # Cardiology heart transplant
+  - 0016U    # Oncology cancer, whole genome sequencing
+  - 0017U    # Oncology tumor mutational burden
+  - 0019U    # Oncology RNA, gene expression profiling
+  - 0036U    # Exome sequencing analysis
+  - 0037U    # Targeted genomic sequence analysis, solid tissue tumor
+
+signal_weights:
+  z_paid:            0.25   # Lab tests have high unit cost — dollar signals strong
+  z_claims:          0.10
+  z_claims_per_bene: 0.10   # Multiple panels per patient = red flag
+  z_paid_per_claim:  0.25   # Per-claim amount is the primary fraud signal
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.15
+  z_temporal:        0.10
+
+taxonomy_hints:
+  - "Clinical Laboratory"
+  - "Molecular Pathology"
+  - "Pathology"
+  - "Laboratory"
+  - "Genetics"
+  - "Genomics"
+  - "Cancer"
+  - "Oncology"
+
+min_claims: 10
+min_beneficiaries: 5

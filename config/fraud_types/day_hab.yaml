@@ -1,0 +1,36 @@
+name: day_hab
+description: >
+  I/DD day habilitation and community support services fraud — billing for
+  services not rendered, ghost beneficiaries, excessive units, and clock-in
+  manipulation at day programs and residential facilities.
+payers: [medicaid]
+
+hcpcs_codes:
+  - H2016   # Comprehensive Community Support Services, per 15 min
+  - H2021   # Community-Based Habilitation, per 15 min
+  - H2015   # Comprehensive Community Support Services, per individual per month
+  - T2021   # Day Habilitation, per 15 min (HCBS waiver)
+  - T2015   # Habilitation, residential, waiver; per diem
+  - T2022   # Case management, per month (I/DD)
+  - H2023   # Supported employment, per 15 min
+
+signal_weights:
+  z_paid:            0.20
+  z_claims:          0.20
+  z_claims_per_bene: 0.25   # Excessive daily units per client = ghost attendance
+  z_paid_per_claim:  0.10
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.10
+  z_temporal:        0.10
+
+taxonomy_hints:
+  - "Residential Treatment"
+  - "Community Care"
+  - "Habilitation"
+  - "Developmental Disability"
+  - "Day Program"
+  - "Day Habilitation"
+  - "Intellectual Disability"
+
+min_claims: 10
+min_beneficiaries: 5

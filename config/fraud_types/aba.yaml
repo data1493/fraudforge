@@ -1,0 +1,70 @@
+name: aba
+description: >
+  Applied Behavior Analysis (ABA) therapy billing fraud — phantom session billing,
+  credential laundering (billing BCBA services under RBT supervision without direct
+  oversight), upcoding adaptive behavior treatment hours (H2019), inflated
+  assessment units (97151-97155), billing for services not rendered to autistic
+  children covered under Medicaid EPSDT mandates, and front organizations with
+  minimal licensed staff billing maximal hours across large patient panels.
+  ABA is Medicaid-heavy (EPSDT-mandated for autism spectrum disorder) and
+  generates extreme claims-per-beneficiary ratios in fraud schemes.
+payers: [medicaid]
+
+hcpcs_codes:
+  # CPT ABA therapy codes (post-2019) — direct billing by BCBA and RBT
+  - "97151"   # Behavior identification assessment — BCBA, per 15 min
+  - "97152"   # Behavior identification supporting assessment — technician, per 15 min
+  - "97153"   # Adaptive behavior treatment by protocol — technician, per 15 min
+  - "97154"   # Group adaptive behavior treatment by protocol — technician, per 15 min
+  - "97155"   # Adaptive behavior treatment with protocol modification — BCBA, per 15 min
+  - "97156"   # Family adaptive behavior treatment guidance — BCBA, per 15 min
+  - "97157"   # Multiple-family group adaptive behavior treatment guidance — BCBA, per 15 min
+  - "97158"   # Group adaptive behavior treatment with protocol modification — BCBA, per 15 min
+  # Legacy HCPCS ABA codes (many states still use these via Medicaid waivers)
+  - H2019   # Therapeutic behavioral services — per hour (primary ABA mill billing code)
+  - H0031   # Mental health assessment by non-physician (ABA intake/functional assessment)
+  - H0032   # Mental health service plan development (behavior intervention plan billing)
+  - H2012   # Behavioral health day treatment, per hour (center-based ABA programs)
+  - T1027   # Family training and counseling for child development, per 15 min
+  # Psychiatric diagnostic codes used to manufacture ASD eligibility
+  - "96112"   # Developmental test administration — first hour
+  - "96113"   # Developmental test administration — each additional 30 min
+  - "96116"   # Neurobehavioral status exam — first hour
+  - "96121"   # Neurobehavioral status exam — each additional hour
+  # Occasionally used for billing ABA-adjacent services
+  - H0004   # Behavioral health counseling and therapy, per 15 min
+  - H2011   # Crisis intervention service, per 15 min
+  - "90791"   # Psychiatric diagnostic evaluation (used to establish ASD dx for ABA auth)
+  - "90837"   # Psychotherapy, 60 min (sometimes substituted for behavioral services)
+
+signal_weights:
+  z_paid:            0.10
+  z_claims:          0.20
+  z_claims_per_bene: 0.35   # Core ABA fraud signal: 35+ hours/week billed per child
+  z_paid_per_claim:  0.15
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.10
+  z_temporal:        0.05
+
+taxonomy_hints:
+  - "Applied Behavior Analysis"
+  - "ABA"
+  - "Behavior Analysis"
+  - "Autism"
+  - "ASD"
+  - "Behavioral Therapy"
+  - "BCBA"
+  - "Licensed Behavior Analyst"
+  - "Behavioral Services"
+  - "Early Intervention"
+  - "Developmental Disabilities"
+
+min_claims: 10
+min_beneficiaries: 3
+
+notes: >
+  ABA fraud typically presents as extremely high z_claims_per_bene (billing 8-10 hours/day
+  per child, sometimes more hours than exist in a day). Anomaly detection and
+  claims-per-bene z-score are the dominant signals. A namespaced model can be trained
+  once sufficient labeled ABA cases exist. Public seed sources include LEIE/OIG
+  enforcement releases tagged with autism/ABA and DOJ Medicaid fraud releases.

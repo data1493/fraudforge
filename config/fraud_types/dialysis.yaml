@@ -1,0 +1,93 @@
+name: dialysis
+description: >
+  End-Stage Renal Disease (ESRD) and dialysis billing fraud — unbundling of
+  ESRD monthly capitation payments, billing for composite rate exclusions
+  (EPO, iron, Vitamin D analogs) at inflated doses, vascular access upcoding,
+  billing deceased/transferred patients, phantom supply billing, and straw-
+  ownership front clinics with facility fee inflation. Covers both in-center
+  hemodialysis and peritoneal dialysis billing patterns.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  # ESRD monthly capitation payment (MCP) — primary institutional fraud vector
+  - "0800"  # Revenue code: Renal Dialysis — general classification
+  - "0801"  # Revenue code: Renal Dialysis — hemodialysis
+  - "0802"  # Revenue code: Renal Dialysis — peritoneal (non-CAPD)
+  - "0803"  # Revenue code: Renal Dialysis — CAPD
+  - "0808"  # Revenue code: Renal Dialysis — miscellaneous
+  - "0809"  # Revenue code: Renal Dialysis — other
+  # Professional ESRD assessment / management codes
+  - G0317   # ESRD-related monthly capitation payment — complete assessment, adult ≥ 20 yrs
+  - G0318   # ESRD-related monthly capitation — incomplete assessment, adult ≥ 20 yrs
+  - G0319   # ESRD-related monthly capitation — complete, pediatric < 2 yrs
+  - G0320   # ESRD-related monthly capitation — complete, pediatric 2-11 yrs
+  - G0321   # ESRD-related monthly capitation — complete, pediatric 12-19 yrs
+  # In-center hemodialysis procedure codes
+  - "90935"   # Hemodialysis procedure with single physician evaluation
+  - "90937"   # Hemodialysis procedure requiring repeated physician evaluations
+  - "90940"   # Hemodialysis access flow study to determine adequacy
+  - "90945"   # Dialysis procedure other than hemodialysis — single evaluation
+  - "90947"   # Dialysis procedure other than hemodialysis — repeated evaluations
+  # Monthly ESRD physician management codes
+  - "90951"   # End-stage renal disease (ESRD) related services, monthly — age < 2 years
+  - "90952"   # ESRD services, monthly, age < 2 years, 1 visit/month
+  - "90953"   # ESRD services, monthly, age < 2 years, 0 visits (home dialysis)
+  - "90954"   # ESRD services, monthly, age 2-11 years, ≥ 4 visits
+  - "90955"   # ESRD services, monthly, age 2-11 years, 2-3 visits
+  - "90956"   # ESRD services, monthly, age 2-11 years, 1 visit
+  - "90957"   # ESRD services, monthly, age 12-19 years, ≥ 4 visits
+  - "90958"   # ESRD services, monthly, age 12-19 years, 2-3 visits
+  - "90959"   # ESRD services, monthly, age 12-19 years, 1 visit
+  - "90960"   # ESRD services, monthly, age ≥ 20 years, ≥ 4 visits
+  - "90961"   # ESRD services, monthly, age ≥ 20 years, 2-3 visits
+  - "90962"   # ESRD services, monthly, age ≥ 20 years, 1 visit
+  - "90963"   # ESRD services, home dialysis, age < 2 years, monthly
+  - "90964"   # ESRD services, home dialysis, age 2-11 years, monthly
+  - "90965"   # ESRD services, home dialysis, age 12-19 years, monthly
+  - "90966"   # ESRD services, home dialysis, age ≥ 20 years, monthly
+  # Vascular access codes — upcoding hotspot
+  - "36818"   # Arteriovenous anastomosis, open; radial artery-cephalic vein
+  - "36819"   # Arteriovenous anastomosis, open; brachial artery-cephalic vein
+  - "36820"   # Arteriovenous anastomosis, open; brachial artery-basilic vein transposition
+  - "36821"   # Arteriovenous anastomosis, open; direct (Cimino type)
+  - "36831"   # Thrombectomy, AVF without revision, open
+  - "36832"   # Revision of AVF; with or without thrombectomy
+  - "36833"   # Revision of AVF; with thrombectomy, open
+  # EPO / erythropoietin-stimulating agents — dosing inflation vector
+  - J0881   # Darbepoetin alfa, non-ESRD, per microgram
+  - J0882   # Darbepoetin alfa, ESRD, per microgram
+  - J0885   # Epoetin alfa, non-ESRD, per 1000 units
+  - J0886   # Epoetin alfa, ESRD, per 1000 units
+  # IV iron — composite rate exclusion inflation
+  - J1756   # Iron sucrose injection, 1 mg
+  - J1439   # Ferric carboxymaltose injection, 1 mg
+  - J1442   # Ferric derisomaltose injection, 10 mg
+  # Dialysis supplies (for facility/supplier fraud)
+  - A4651   # Calibrated dialysate concentrate, per unit
+  - A4706   # Bicarbonate concentrate, solution, per gallon
+  - A4719   # "Y" set for peritoneal dialysis
+  - A4720   # Dialysate solution, non-dextrose containing, 500 ml
+  - A4730   # Fistula cannulation set for hemodialysis, each
+
+signal_weights:
+  z_paid:            0.20
+  z_claims:          0.15
+  z_claims_per_bene: 0.20   # ESRD patients have high utilization — per-bene inflation is key signal
+  z_paid_per_claim:  0.25   # EPO/iron dose inflation shows as high paid-per-claim
+  z_hcpcs_breadth:   0.05
+  z_spike:           0.10
+  z_temporal:        0.05
+
+taxonomy_hints:
+  - "Dialysis"
+  - "ESRD"
+  - "End Stage Renal"
+  - "Renal Dialysis"
+  - "Hemodialysis"
+  - "Peritoneal Dialysis"
+  - "Nephrology"
+  - "Renal Care"
+  - "Kidney"
+
+min_claims: 10
+min_beneficiaries: 5

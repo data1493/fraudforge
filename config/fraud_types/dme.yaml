@@ -1,0 +1,92 @@
+name: dme
+description: >
+  Durable Medical Equipment billing fraud — billing for equipment not delivered,
+  power wheelchair fraud, CPAP/respiratory equipment upcoding, catheter billing
+  to deceased patients, and straw ownership of DME supplier fronts.
+payers: [medicare, medicaid]
+
+hcpcs_codes:
+  - E0601   # Continuous positive airway pressure (CPAP)
+  - E0470   # Respiratory assist device (RAD), bi-level
+  - E0471   # Respiratory assist device, bi-level with backup rate
+  - K0001   # Standard wheelchair
+  - K0002   # Standard hemi-wheelchair
+  - K0003   # Lightweight wheelchair
+  - K0004   # High-strength lightweight wheelchair
+  - K0005   # Ultralightweight wheelchair
+  - K0006   # Heavy-duty wheelchair
+  - K0007   # Extra-heavy-duty wheelchair
+  - K0008   # Custom manual wheelchair base
+  - K0823   # Power wheelchair, group 2 standard
+  - K0824   # Power wheelchair, group 2 heavy-duty
+  - K0856   # Power wheelchair, group 3 heavy-duty
+  - K0857   # Power wheelchair, group 3 very heavy-duty
+  - K0858   # Power wheelchair, group 3 extra heavy-duty
+  - A4351   # Straight tip catheter
+  - A4352   # Coude tip catheter
+  - A4353   # Intermittent urinary catheter
+  - A4354   # Insertion tray with drainage bag
+  - A4355   # Irrigation tubing
+  - A4253   # Blood glucose test strips, per 50
+  - A4259   # Lancets, per box of 100
+  - A9270   # Non-covered item or service
+  - E1390   # Oxygen concentrator, dual port
+  - E1392   # Portable oxygen concentrator, stationary
+  - E1399   # DME misc/unclassified
+  # Power wheelchair accessories (upcoding targets)
+  - K0900   # Customized durable medical equipment, other than wheelchair
+  - K0195   # Elevating leg rests
+  - A6531   # Below-knee gradient compression stocking
+  - A6532   # Above-knee gradient compression stocking
+  # Glucose monitoring (high-volume fraud category)
+  - A4253   # Blood glucose test strips, per 50 — already listed; confirm
+  - E2301   # Wheelchair accessory, non-powered head support
+  - E2321   # Powered seat elevation system, any type
+  # CPAP accessories
+  - A7030   # Full face mask CPAP interface
+  - A7031   # Full face mask cushion
+  - A7032   # Pillow for use with nasal CPAP interface
+  - A7044   # Oral interface used with positive airway pressure device
+
+signal_weights:
+  # DME fraud primarily manifests as inflated per-claim costs (billing
+  # group-3 power wheelchairs when group-2 or manual is appropriate) and
+  # billing deceased patients.  The billing-to-deceased pattern appears as
+  # sudden claim termination (ramp_vanish) with very high paid_per_claim.
+  z_paid:            0.18   # Billing volume — slightly lower; few codes drive most spend
+  z_claims:          0.08   # Claim count — secondary for DME
+  z_claims_per_bene: 0.12   # Per-patient claim density — moderately indicative
+  z_paid_per_claim:  0.32   # High unit cost = upcoding — boosted from 0.25 (primary signal)
+  z_hcpcs_breadth:   0.12   # Narrow DME code focus = single-line fraud
+  z_spike:           0.10   # Equipment spikes often tied to kickback supply patterns
+  z_temporal:        0.08   # Ramp-vanish detects deceased-patient billing
+
+# Fraud pattern notes:
+# - K0823-K0858 (group 2/3 power) with no K0001-K0008 (manual) mix = upcoding mill
+# - Suppliers billing the same beneficiary for competing equipment categories = stacking fraud
+# - Billing A4351-A4355 (catheters) to deceased patients is a classic DME pattern
+# - high_cost_per_claim_flag (z_paid_per_claim > 3σ) is the key ML indicator
+fraud_pattern_notes:
+  power_chair_upcoding: "K0823-K0858 fraction > 0.7 of wheelchair billing"
+  deceased_billing_proxy: "ramp_vanish_score > 0.5 + high z_paid_per_claim"
+  catheter_fraud: "A4351-A4355 high volume + low total_benes (billing same patients)"
+
+taxonomy_hints:
+  - "DME"
+  - "Durable Medical Equipment"
+  - "Medical Equipment"
+  - "Supplier"
+  - "Orthotics"
+  - "Prosthetics"
+  - "Wheelchair"
+  - "Home Infusion"
+  - "Respiratory"
+  - "Medical Supply"
+  - "Power Mobility Device"
+
+min_claims: 10
+min_beneficiaries: 5
+
+combined_weights:
+  ml: 0.65        # high_cost_per_claim_flag is strong DME discriminator
+  pipeline: 0.35

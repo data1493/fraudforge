@@ -1,0 +1,34 @@
+name: nemt_transport
+description: "Non-emergency medical transportation billing - trip, mileage, and wait-time transport services"
+payers:
+  - medicaid
+
+hcpcs_codes:
+  - A0100   # Non-emergency transportation; taxi
+  - A0130   # Non-emergency transportation; wheelchair van
+  - A0425   # Ground mileage, per statute mile
+  - T2001   # Non-emergency transportation; patient attendant/escort
+  - T2003   # Non-emergency transportation; encounter/trip
+  - T2005   # Non-emergency transportation; stretcher van
+  - S0215   # Non-emergency transportation; mileage, per mile
+  - T2007   # Transportation waiting time
+
+taxonomy_hints:
+  - "Non-Emergency Medical Transportation"
+  - "NEMT"
+  - "Medical Transport"
+  - "Transportation Broker"
+  - "Taxi"
+  - "Wheelchair Van"
+
+signal_weights:
+  z_paid: 0.10
+  z_claims: 0.20
+  z_claims_per_bene: 0.25
+  z_paid_per_claim: 0.05
+  z_hcpcs_breadth: 0.10
+  z_spike: 0.15
+  z_temporal: 0.15
+
+min_claims: 20
+min_beneficiaries: 10
