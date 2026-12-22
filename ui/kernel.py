@@ -2825,6 +2825,266 @@ def refuse_ml_train() -> dict[str, Any]:
     }
 
 
+PLAIN_ML_EXTRAS = (
+    "Install requirements-ml.txt to train or score XGBoost models. "
+    "Core listing, scanning, and export still run without those extras."
+)
+PLAIN_DETECTION_MISSING = (
+    "Detection scoring is not available in this clone yet. "
+    "Install requirements-ml.txt after the detection modules land."
+)
+PLAIN_NATIVE_MODEL = "Load a native .json or .ubj XGBoost model. Pickle files are rejected."
+PLAIN_NO_LEADS = "No ranked leads yet — score synthetic rows first"
+DETECTION_LEADS_JSON = ".ui_detection_leads.json"
+
+
+def _detection_cli() -> Any | None:
+    """Load detection.cli without importing the engine package.
+
+    ``detection/__init__.py`` pulls pandas/xgboost. Core UI tests must stay
+    green when requirements-ml.txt is not installed.
+    """
+    path = repo_root() / "detection" / "cli.py"
+    if not path.is_file():
+        return None
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("fraudforge_detection_cli", path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:
+        return None
+
+
+def _detection_fallback(*, error: str, status: str = RUN_BLOCKED) -> dict[str, Any]:
+    return {
+        "kernel": "ui.kernel.detection_score",
+        "ok": False,
+        "scored": False,
+        "available": False,
+        "ml_ready": False,
+        "leads": [],
+        "count": 0,
+        "error": error,
+        "status": status,
+        "train_enabled": False,
+        "promote": False,
+        "db": False,
+        "external": False,
+        "explicit_approval_send": False,
+        "display": {
+            "title": "Billing-code leads",
+            "helper": error,
+            "empty": PLAIN_NO_LEADS,
+            "export_csv": "Export CSV",
+            "export_json": "Export JSON",
+            "score": "Score billing leads",
+        },
+    }
+
+
+def detection_status() -> dict[str, Any]:
+    """Safe hook: report whether detection scoring can run. Never trains."""
+    cli = _detection_cli()
+    if cli is None:
+        return _detection_fallback(error=PLAIN_DETECTION_MISSING)
+    ml_ready = bool(cli.ml_requirements_ready())
+    engine = bool(cli.engine_ready())
+    profiles: list[str] = []
+    try:
+        profiles = list(cli.list_profiles())
+    except Exception:
+        profiles = list(getattr(cli, "PROFILE_NAMES", ()))
+    helper = PLAIN_ML_EXTRAS if not ml_ready else (
+        "Score synthetic billing-code rows with a native .json or .ubj model."
+        if engine
+        else PLAIN_DETECTION_MISSING
+    )
+    return {
+        "kernel": "ui.kernel.detection_status",
+        "ok": True,
+        "available": engine,
+        "ml_ready": ml_ready,
+        "profiles": profiles,
+        "leads": [],
+        "count": 0,
+        "error": None if ml_ready and engine else helper,
+        "status": "ready" if ml_ready and engine else RUN_BLOCKED,
+        "train_enabled": False,
+        "promote": False,
+        "db": False,
+        "external": False,
+        "explicit_approval_send": False,
+        "display": {
+            "title": "Billing-code leads",
+            "helper": helper,
+            "empty": PLAIN_NO_LEADS,
+            "export_csv": "Export CSV",
+            "export_json": "Export JSON",
+            "score": "Score billing leads",
+        },
+    }
+
+
+def _store_detection_leads(leads: list[dict[str, Any]], *, out: Path | None = None) -> Path:
+    dest = builder_workspace(out) / DETECTION_LEADS_JSON
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps({"leads": leads}, indent=2) + "\n", encoding="utf-8")
+    return dest
+
+
+def _load_detection_leads(*, out: Path | None = None) -> list[dict[str, Any]]:
+    dest = builder_workspace(out) / DETECTION_LEADS_JSON
+    if not dest.is_file():
+        return []
+    try:
+        payload = json.loads(dest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    rows = payload.get("leads") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        return []
+    return [dict(row) for row in rows if isinstance(row, dict)]
+
+
+def detection_score(
+    *,
+    profile: str | None = None,
+    kind: str | None = None,
+    model: str | None = None,
+    synthetic: bool = True,
+    out: Path | None = None,
+) -> dict[str, Any]:
+    """Safe model-scoring hook. Native .json/.ubj only. Fail closed without extras."""
+    cli = _detection_cli()
+    if cli is None:
+        return _detection_fallback(error=PLAIN_DETECTION_MISSING)
+    if not cli.ml_requirements_ready():
+        return _detection_fallback(error=PLAIN_ML_EXTRAS)
+    if not cli.engine_ready():
+        return _detection_fallback(error=PLAIN_DETECTION_MISSING)
+    chosen_profile = (profile or "hospice").strip() or "hospice"
+    chosen_kind = (kind or ("hospice" if chosen_profile == "hospice" else "general")).strip()
+    model_path = (model or "").strip()
+    if model_path:
+        suffix = Path(model_path).suffix.lower()
+        if suffix in {".pkl", ".pickle", ".pt", ".pth", ".db", ".duckdb"}:
+            return _detection_fallback(error=PLAIN_NATIVE_MODEL)
+        if suffix not in {".json", ".ubj"}:
+            return _detection_fallback(error=PLAIN_NATIVE_MODEL)
+    try:
+        rows = cli.synthetic_rows(chosen_kind) if synthetic else []
+        if model_path:
+            leads = cli.score_with_model_path(
+                model_path, rows, kind=chosen_kind, profile=chosen_profile
+            )
+        else:
+            leads = cli.scan_rows(chosen_profile, rows)
+        ranked = cli.rank_leads(leads, profile=chosen_profile, kind=chosen_kind)
+    except Exception as exc:
+        message = str(exc) or PLAIN_DETECTION_MISSING
+        if "requirements-ml.txt" in message:
+            message = PLAIN_ML_EXTRAS
+        return _detection_fallback(error=message)
+    _store_detection_leads(ranked, out=out)
+    return {
+        "kernel": "ui.kernel.detection_score",
+        "ok": True,
+        "scored": True,
+        "available": True,
+        "ml_ready": True,
+        "profile": chosen_profile,
+        "kind": chosen_kind,
+        "leads": ranked,
+        "count": len(ranked),
+        "error": None,
+        "status": RUN_DONE,
+        "train_enabled": False,
+        "promote": False,
+        "db": False,
+        "external": False,
+        "explicit_approval_send": False,
+        "display": {
+            "title": "Billing-code leads",
+            "helper": f"{len(ranked)} ranked review leads",
+            "empty": PLAIN_NO_LEADS,
+            "export_csv": "Export CSV",
+            "export_json": "Export JSON",
+            "score": "Score billing leads",
+        },
+    }
+
+
+def detection_export(
+    *,
+    fmt: str = "csv",
+    out: Path | None = None,
+) -> dict[str, Any]:
+    """Neutral CSV/JSON lead export. Does not train or promote."""
+    cli = _detection_cli()
+    kind = (fmt or "csv").strip().lower()
+    if kind not in {"csv", "json"}:
+        return {
+            **_detection_fallback(error="Export format must be csv or json."),
+            "kernel": "ui.kernel.detection_export",
+        }
+    leads = _load_detection_leads(out=out)
+    if not leads:
+        payload = _detection_fallback(error=PLAIN_NO_LEADS)
+        payload["kernel"] = "ui.kernel.detection_export"
+        payload["format"] = kind
+        payload["body"] = ""
+        return payload
+    if cli is None:
+        body = json.dumps({"leads": leads}, indent=2) + "\n" if kind == "json" else ""
+        if kind == "csv":
+            header = "rank,npi,score,profile,kind,label\n"
+            lines = [header]
+            for row in leads:
+                lines.append(
+                    ",".join(
+                        str(row.get(field, ""))
+                        for field in ("rank", "npi", "score", "profile", "kind", "label")
+                    )
+                    + "\n"
+                )
+            body = "".join(lines)
+    else:
+        body = cli.leads_as_json(leads) if kind == "json" else cli.leads_as_csv(leads)
+    filename = f"detection-leads.{kind}"
+    dest = builder_workspace(out) / filename
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(body, encoding="utf-8")
+    return {
+        "kernel": "ui.kernel.detection_export",
+        "ok": True,
+        "format": kind,
+        "filename": filename,
+        "count": len(leads),
+        "leads": leads,
+        "body": body,
+        "error": None,
+        "status": RUN_DONE,
+        "train_enabled": False,
+        "promote": False,
+        "db": False,
+        "external": False,
+        "explicit_approval_send": False,
+        "display": {
+            "title": "Billing-code leads",
+            "helper": f"Exported {len(leads)} ranked review leads as {kind.upper()}",
+            "empty": PLAIN_NO_LEADS,
+            "export_csv": "Export CSV",
+            "export_json": "Export JSON",
+            "score": "Score billing leads",
+        },
+    }
+
+
 def _buyer_lock() -> dict[str, Any]:
     """Shared refuse bits for buyer rooms. Never a send. Never a .db."""
     return {

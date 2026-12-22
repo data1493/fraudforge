@@ -58,6 +58,9 @@ from ui.kernel import (
     list_workspaces,
     ml_desk,
     ml_desk_score,
+    detection_export,
+    detection_score,
+    detection_status,
     package_download,
     package_preview,
     people_map,
@@ -414,6 +417,17 @@ class ScoreBody(BaseModel):
     action: str | None = None
 
 
+class DetectionScoreBody(BaseModel):
+    profile: str | None = None
+    kind: str | None = None
+    model: str | None = None
+    synthetic: bool = True
+
+
+class DetectionExportBody(BaseModel):
+    format: str | None = None
+
+
 class WatchBody(BaseModel):
     npi: str | None = None
     case_id: str | None = None
@@ -746,6 +760,38 @@ def api_ml_desk_train() -> dict[str, Any]:
     """Live train / promote stay gated. (The guard middleware answers first.)"""
     payload = refuse_ml_train()
     raise HTTPException(status_code=403, detail=payload)
+
+
+@app.get("/api/detection")
+def api_detection_status() -> dict[str, Any]:
+    """Detection scoring availability. Native models only. Train stays locked."""
+    return detection_status()
+
+
+@app.post("/api/detection/score")
+def api_detection_score(body: DetectionScoreBody | None = None) -> dict[str, Any]:
+    """Safe billing-code scoring hook. Falls back when ML extras are missing."""
+    profile = None
+    kind = None
+    model = None
+    synthetic = True
+    if body:
+        profile = body.profile
+        kind = body.kind
+        model = body.model
+        synthetic = body.synthetic
+    return detection_score(
+        profile=profile, kind=kind, model=model, synthetic=synthetic
+    )
+
+
+@app.post("/api/detection/export")
+def api_detection_export(body: DetectionExportBody | None = None) -> dict[str, Any]:
+    """Neutral CSV or JSON lead export."""
+    fmt = "csv"
+    if body and body.format:
+        fmt = body.format
+    return detection_export(fmt=fmt)
 
 
 @app.get("/api/case-search")
