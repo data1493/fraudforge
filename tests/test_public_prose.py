@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP = {".git", ".venv", ".venv-gnn", "venv", "__pycache__", ".pytest_cache", "node_modules"}
 FENCE = re.compile(r"```.*?```", re.DOTALL)
 BLANK_PREP = re.compile(r"\b(?:in|from|under) [.,]")
 EMPTY_PARENS = re.compile(r"(?<![A-Za-z0-9_])\(\)")

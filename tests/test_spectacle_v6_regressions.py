@@ -408,6 +408,10 @@ def test_b_readme_media_exist_and_are_small() -> None:
     assert "synthetic data" in top
     backstory = top[top.index("## Backstory") :]
     assert "private build" in backstory and "not in this repository" in backstory
+    assert "2h50m" in backstory and "one H200" in backstory
+    assert "overlay weight 0.00" in backstory
+    assert "not a working detector" in backstory
+    assert "53 minutes" not in readme
 
 
 def test_b_demo_script_is_executable_and_parses() -> None:

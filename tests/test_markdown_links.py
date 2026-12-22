@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {".git", ".venv", "venv", "__pycache__", ".pytest_cache"}
+SKIP = {".git", ".venv", ".venv-gnn", "venv", "__pycache__", ".pytest_cache"}
 FENCE = re.compile(r"```.*?```", re.S)
 INLINE = re.compile(r"!\[[^\[\]]*\]\(([^)\s]+)|(?<!!)\[([^\[\]]*)\]\(([^)\s]+)")
 REFDEF = re.compile(r"^\[[^\]]+\]:\s+(\S+)\s*$", re.M)

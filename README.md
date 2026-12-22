@@ -34,7 +34,7 @@ FraudForge started as the review end of the author's private build. That build i
 
 - assembled a 129M-claim warehouse;
 - trained 28 XGBoost versions;
-- trained a GraphSAGE model over 617K providers and 15.5M links on rented H200s, then cut it when it failed future-data tests.
+- trained a GraphSAGE model over 617K providers and 15.5M links. The national run took about 2h50m on one H200. It was tested as an overlay on a later time slice and cut (overlay weight 0.00). It is not a working detector.
 
 What carried over is the discipline, not the data: a human signs off on every package, and send is locked.
 
@@ -155,6 +155,8 @@ The demo packages use synthetic NPIs in the `0000000xxx` range.
 | [counsel/README.md](counsel/README.md) | Draft-only counsel CRM. Nothing is ever contacted |
 | [retrain/README.md](retrain/README.md) | The fail-closed retrain trigger and eval gate ([policy](retrain/POLICY.md)) |
 | [commercial/README.md](commercial/README.md) | What the MIT license covers and the commercial wrapper |
+| [Replication prompt](docs/REPLICATE_WITH_YOUR_AGENT.md) | Copy-paste instructions to rebuild the pipeline from public CMS and Medicaid files |
+| [gnn/](gnn/README.md) | Scrubbed 2-layer GraphSAGE reference and the synthetic CPU demo |
 
 ## Checks
 
@@ -178,3 +180,17 @@ In a fresh clone, `python scripts/commit_emails.py` prints `commit_emails: ok (0
 ## Data
 
 Government data (OIG LEIE, NPPES, CMS) is not included in this repository and is not covered by the MIT license. Bring your own public files if you want to probe a real dataset. This tree ships fixtures only.
+
+## Optional GPU Graph Explorer — GraphSAGE on H200
+
+This repository includes an optional GraphSAGE graph explorer. It is not part of the review app, pytest, or CI, and it does not change the send lock.
+
+Start with the CPU demo in [gnn/README.md](gnn/README.md). That demo trains on a synthetic graph. CPU demo requirements live in `requirements-gnn.txt`, which is optional and separate from core installs (`ui/requirements.txt` and `requirements-dev.txt`).
+
+GPU requirements belong in `gnn/gpu/cuda124.txt`. They stay optional and decoupled from core SQL + XGBoost installs.
+
+H200 run notes: [gnn/H200_NOTES.md](gnn/H200_NOTES.md).
+
+To rerun the CPU check with a coding agent, follow [docs/REPLICATE_WITH_YOUR_AGENT.md](docs/REPLICATE_WITH_YOUR_AGENT.md).
+
+Results are a software check on generated data. They are not findings about any provider.

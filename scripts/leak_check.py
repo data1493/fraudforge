@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_FILE_ENV = "FF_PRIVATE_TERMS_FILE"
 PRIVATE_TEXT_ENV = "FF_PRIVATE_TERMS"
 
-SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP_DIRS = {".git", ".venv", ".venv-gnn", "venv", "__pycache__", ".pytest_cache", "node_modules"}
 BINARY_SUFFIXES = {
     # images and documents
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".icns", ".bmp", ".pdf",
