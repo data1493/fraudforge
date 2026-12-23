@@ -17,6 +17,8 @@ uvicorn ui.server:app --host 127.0.0.1 --port 8765
 
 Open http://127.0.0.1:8765. The pill at the top left should change from **Checking…** to **Online**. Score billing leads, then export ranked review leads as CSV or JSON. Press **Ctrl+C** to stop the server.
 
+If port 8765 is busy, start the server on another free port and open that URL. For example: `uvicorn ui.server:app --host 127.0.0.1 --port 8766`, then open http://127.0.0.1:8766.
+
 `GET /api/home` refuses a `db` query. `/api/ml-desk/train` and `/api/ml-desk/promote` return 403 for any method, body, letter case, trailing slash, or percent-encoding.
 
 Lead export is CSV or JSON only (`POST /api/detection/export`). The app does not download a single-provider case file.

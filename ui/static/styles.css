@@ -223,7 +223,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   border-radius: 0.55rem;
   background: #0d1116;
   max-height: none;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow-x: auto;
 }
 

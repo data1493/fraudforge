@@ -105,8 +105,13 @@ def test_score_legend_and_ranked_table_markup() -> None:
     assert 'id="zero-lead"' in html
     assert 'id="ml-blocked"' in html
     assert PIP_LINE in html
-    assert "pip install -r requirements-ml.txt" in html
+    assert 'id="ml-install-cmd">' + PIP_LINE + "</pre>" in html
     assert 'data-copy="ml-install"' in html
+    js = _js()
+    assert 'ml-install": "' + PIP_LINE + '"' in js
+    assert "selectProfile" in js
+    assert "profileMatchesStored" in js
+    assert "setExportConfirm(\"\")" in js
     assert 'data-show-all="leads"' in html
     assert 'data-sort="score"' in html
     assert 'data-sort="npi"' in html
@@ -143,6 +148,9 @@ def test_csp_forbids_inline_handlers_and_styles() -> None:
 def test_readme_install_includes_ml_extras() -> None:
     text = UI_README.read_text(encoding="utf-8")
     assert PIP_LINE in text
+    assert "If port 8765 is busy" in text
+    assert "another free port" in text
+    assert "open that URL" in text
 
 
 def test_detection_returns_stored_leads_after_score() -> None:

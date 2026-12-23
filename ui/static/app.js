@@ -5,7 +5,7 @@
   const COPY = {
     "setup-install": "pip install -r ui/requirements.txt -r requirements-ml.txt",
     "setup-restart": "uvicorn ui.server:app --host 127.0.0.1 --port 8765",
-    "ml-install": "pip install -r requirements-ml.txt",
+    "ml-install": "pip install -r ui/requirements.txt -r requirements-ml.txt",
     "ml-restart": "uvicorn ui.server:app --host 127.0.0.1 --port 8765",
   };
   const PROFILE_LABELS = {
@@ -80,13 +80,26 @@
     if (btn) btn.textContent = scoreButtonLabel();
   }
 
+  function selectProfile(name) {
+    if (!PROFILE_LABELS[name]) return;
+    const input = document.querySelector('input[name="profile"][value="' + name + '"]');
+    if (input) input.checked = true;
+    refreshScoreButton();
+  }
+
+  function profileMatchesStored() {
+    if (!storedLeads.length || !storedProfile) return true;
+    return storedProfile === selectedProfile();
+  }
+
   function syncActionState() {
     const hasLeads = storedLeads.length > 0;
+    const canExport = hasLeads && profileMatchesStored();
     document.querySelectorAll("[data-action='detect-score']").forEach((btn) => {
       btn.disabled = busy || !mlReady;
     });
     document.querySelectorAll("[data-action='export-csv'], [data-action='export-json']").forEach((btn) => {
-      btn.disabled = busy || !mlReady || !hasLeads;
+      btn.disabled = busy || !mlReady || !canExport;
     });
     const progress = document.getElementById("score-progress");
     if (progress) progress.hidden = !busy;
@@ -152,10 +165,18 @@
       .replace(/'/g, "&#39;");
   }
 
+  function setDetectHelp(visible, text) {
+    const helpEl = document.getElementById("detect-help");
+    if (!helpEl) return;
+    helpEl.hidden = !visible;
+    if (text != null) helpEl.textContent = text;
+  }
+
   function setMlBlocked(blocked) {
     mlReady = !blocked;
     const detectCard = document.getElementById("ml-blocked");
     if (detectCard) detectCard.hidden = !blocked;
+    if (blocked) setDetectHelp(false);
     syncActionState();
   }
 
@@ -275,14 +296,10 @@
   }
 
   function renderLeads(data, state) {
-    const helpEl = document.getElementById("detect-help");
     const body = document.getElementById("detect-body");
     const zeroEl = document.getElementById("zero-lead");
     if (state === "running") {
-      if (helpEl) {
-        helpEl.hidden = false;
-        helpEl.textContent = "Running…";
-      }
+      setDetectHelp(true, "Running…");
       if (body) {
         body.hidden = true;
         body.innerHTML = "";
@@ -302,13 +319,12 @@
       "No leads yet — score synthetic rows first";
     setBannerLeads(leads.length);
     const scoredEmpty = Boolean(data && data.scored && !leads.length && data.ml_ready !== false);
+    const mlBlocked = Boolean((data && data.ml_ready === false) || !mlReady);
     if (zeroEl) zeroEl.hidden = !scoredEmpty;
     syncActionState();
     if (!leads.length) {
-      if (helpEl) {
-        helpEl.hidden = false;
-        helpEl.textContent = helper;
-      }
+      const showHelp = !scoredEmpty && !mlBlocked;
+      setDetectHelp(showHelp, showHelp ? helper : undefined);
       if (body) {
         body.hidden = true;
         body.innerHTML = "";
@@ -320,10 +336,7 @@
       updateMismatch();
       return;
     }
-    if (helpEl) {
-      helpEl.hidden = false;
-      helpEl.textContent = helper;
-    }
+    setDetectHelp(false);
     if (!body) return;
     body.hidden = true;
     body.innerHTML = "";
@@ -391,16 +404,17 @@
         data && data.ml_ready ? (data.leads && data.leads.length ? "done" : "ready") : "blocked"
       );
       setMlBlocked(!(data && data.ml_ready));
-      const helpEl = document.getElementById("detect-help");
-      if (helpEl && !(data.leads || []).length) {
-        helpEl.hidden = false;
-        if (data && data.ml_ready) {
-          helpEl.textContent = data.scored
-            ? "This profile returned 0 ranked leads."
-            : "No leads yet — score synthetic rows first";
-        } else if (data && data.display && data.display.helper) {
-          helpEl.textContent = data.display.helper;
-        }
+      const leads = (data && data.leads) || [];
+      const scoredEmpty = Boolean(data && data.scored && !leads.length && data.ml_ready !== false);
+      const blocked = !(data && data.ml_ready);
+      if (data && data.profile) selectProfile(data.profile);
+      else if (leads[0] && leads[0].profile) selectProfile(leads[0].profile);
+      syncActionState();
+      updateMismatch();
+      if (leads.length || scoredEmpty || blocked) {
+        setDetectHelp(false);
+      } else {
+        setDetectHelp(true, "No leads yet — score synthetic rows first");
       }
     } catch (err) {
       renderLeads({
@@ -432,11 +446,7 @@
       renderLeads(data);
       dump(data);
       if (data && data.scored && !leads.length) {
-        const helpEl = document.getElementById("detect-help");
-        if (helpEl) {
-          helpEl.hidden = false;
-          helpEl.textContent = "This profile returned 0 ranked leads.";
-        }
+        setDetectHelp(false);
       }
       loadHome();
     } catch (err) {
@@ -468,7 +478,7 @@
   }
 
   async function runDetectExport(fmt) {
-    if (!mlReady || !storedLeads.length) return;
+    if (!mlReady || !storedLeads.length || !profileMatchesStored()) return;
     setBusy(true);
     setChips("detect-score", STATUS.running);
     try {
@@ -522,6 +532,8 @@
     input.addEventListener("change", () => {
       refreshScoreButton();
       updateMismatch();
+      setExportConfirm("");
+      syncActionState();
     });
   });
 
