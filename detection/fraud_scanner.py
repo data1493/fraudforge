@@ -49,13 +49,38 @@ PUBLIC_CLAIM_COLUMNS = {
     "SERVICING_PROVIDER_NPI_NUM": "servicing_npi",
     "HCPCS_CODE": "hcpcs_code",
     "CLAIM_FROM_MONTH": "claim_month",
-    "TOTAL_UNIQUE_BENEFICIARIES": "benes",
-    "TOTAL_CLAIMS": "claims",
     "TOTAL_PAID": "paid",
     "NPI": "npi",
     "HCPCS_Code": "hcpcs_code",
     "year_month": "claim_month",
 }
+
+# Live HHS files use TOTAL_PATIENTS / TOTAL_CLAIM_LINES. Older extracts use
+# TOTAL_UNIQUE_BENEFICIARIES / TOTAL_CLAIMS. Prefer the live names when both exist.
+LIVE_BENES_COLUMNS = ("TOTAL_PATIENTS",)
+LEGACY_BENES_COLUMNS = ("TOTAL_UNIQUE_BENEFICIARIES",)
+LIVE_CLAIMS_COLUMNS = ("TOTAL_CLAIM_LINES",)
+LEGACY_CLAIMS_COLUMNS = ("TOTAL_CLAIMS",)
+
+
+def _rename_if_absent(df: pd.DataFrame, source: str, dest: str) -> pd.DataFrame:
+    if source in df.columns and dest not in df.columns:
+        return df.rename(columns={source: dest})
+    return df
+
+
+def _map_count_column(
+    df: pd.DataFrame,
+    dest: str,
+    live_names: tuple[str, ...],
+    legacy_names: tuple[str, ...],
+) -> pd.DataFrame:
+    if dest in df.columns:
+        return df
+    for source in live_names + legacy_names:
+        if source in df.columns:
+            return df.rename(columns={source: dest})
+    return df
 
 
 def _robust_zscore(series: pd.Series) -> pd.Series:
@@ -70,8 +95,10 @@ def _robust_zscore(series: pd.Series) -> pd.Series:
 def normalize_claims(df: pd.DataFrame) -> pd.DataFrame:
     """Map public HHS or already-normalized columns onto the scanner schema."""
     out = df.copy()
-    rename = {src: dst for src, dst in PUBLIC_CLAIM_COLUMNS.items() if src in out.columns}
-    out = out.rename(columns=rename)
+    for source, dest in PUBLIC_CLAIM_COLUMNS.items():
+        out = _rename_if_absent(out, source, dest)
+    out = _map_count_column(out, "benes", LIVE_BENES_COLUMNS, LEGACY_BENES_COLUMNS)
+    out = _map_count_column(out, "claims", LIVE_CLAIMS_COLUMNS, LEGACY_CLAIMS_COLUMNS)
     if "npi" not in out.columns:
         raise ValueError(
             "Claims table needs BILLING_PROVIDER_NPI_NUM or npi. "

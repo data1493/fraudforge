@@ -35,6 +35,7 @@ def _claims_view(claims: pd.DataFrame) -> pd.DataFrame:
     df = claims.copy()
     rename = {
         "BILLING_PROVIDER_NPI_NUM": "npi",
+        "SERVICING_PROVIDER_NPI_NUM": "servicing_npi",
         "NPI": "npi",
         "HCPCS_CODE": "hcpcs_code",
         "HCPCS_Code": "hcpcs_code",
@@ -42,12 +43,22 @@ def _claims_view(claims: pd.DataFrame) -> pd.DataFrame:
         "year_month": "claim_month",
         "TOTAL_PAID": "paid",
         "Total_Paid": "paid",
-        "TOTAL_CLAIMS": "claims",
         "Total_Claims": "claims",
-        "TOTAL_UNIQUE_BENEFICIARIES": "benes",
         "Total_Benes": "benes",
     }
-    df = df.rename(columns={k: v for k, v in rename.items() if k in df.columns})
+    for source, dest in rename.items():
+        if source in df.columns and dest not in df.columns:
+            df = df.rename(columns={source: dest})
+    if "benes" not in df.columns:
+        for source in ("TOTAL_PATIENTS", "TOTAL_UNIQUE_BENEFICIARIES"):
+            if source in df.columns:
+                df = df.rename(columns={source: "benes"})
+                break
+    if "claims" not in df.columns:
+        for source in ("TOTAL_CLAIM_LINES", "TOTAL_CLAIMS"):
+            if source in df.columns:
+                df = df.rename(columns={source: "claims"})
+                break
     required = ("npi", "hcpcs_code")
     missing = [c for c in required if c not in df.columns]
     if missing:

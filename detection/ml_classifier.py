@@ -25,8 +25,10 @@ from detection.ml_features import (
     CORE_FEATURE_COLS,
     GENERAL_FEATURE_COLS,
     HOSPICE_FEATURE_COLS,
+    add_claim_span_features,
     add_derived_features,
     assert_training_features_exclude_label_sources,
+    buildable_feature_names,
     feature_columns_for,
 )
 
@@ -45,6 +47,31 @@ assert_training_features_exclude_label_sources(CORE_FEATURE_COLS)
 
 class ModelFormatError(ValueError):
     """Raised when a model path is not a native XGBoost artifact."""
+
+
+class IncompatibleModelError(ValueError):
+    """Raised when a booster's feature matrix cannot be built by this tree."""
+
+    def __init__(
+        self,
+        model_path: PathLike,
+        n_features: int,
+        feature_names: Optional[list[str]] = None,
+    ) -> None:
+        names = [str(item) for item in (feature_names or [])]
+        first = names[0] if names else ""
+        last = names[-1] if names else ""
+        listed = f"{first}, ..., {last}" if names else ""
+        basename = Path(model_path).name
+        message = (
+            f"Incompatible model {basename}: booster expects {int(n_features)} "
+            f"features [{listed}]; this tree cannot build that matrix. "
+            "Use a matching .meta.json sidecar or a model trained by this tree."
+        )
+        super().__init__(message)
+        self.model_path = Path(model_path)
+        self.n_features = int(n_features)
+        self.feature_names = names
 
 
 def _get_xgb_classifier(params: Optional[dict] = None):
@@ -97,6 +124,10 @@ def save_model(
     model_path = assert_native_model_path(path)
     assert_training_features_exclude_label_sources(features)
     model_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        model.get_booster().feature_names = list(features)
+    except Exception:
+        pass
     model.save_model(str(model_path))
     payload = {
         "format": model_path.suffix.lower().lstrip("."),
@@ -111,8 +142,62 @@ def save_model(
     return model_path
 
 
+def _booster_feature_names(model) -> list[str]:
+    booster = model.get_booster()
+    names = getattr(booster, "feature_names", None)
+    if not names:
+        return []
+    return [str(item) for item in names]
+
+
+def _booster_feature_count(model, names: list[str]) -> int:
+    if names:
+        return len(names)
+    booster = model.get_booster()
+    for attr in ("num_features", "num_feature"):
+        value = getattr(booster, attr, None)
+        if callable(value):
+            try:
+                return int(value())
+            except Exception:
+                continue
+        if value is not None:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                continue
+    return 0
+
+
+def _sidecar_feature_names(metadata: dict) -> Optional[list[str]]:
+    for key in ("features", "feature_names"):
+        value = metadata.get(key)
+        if isinstance(value, (list, tuple)) and value:
+            return [str(item) for item in value]
+    return None
+
+
+def _assert_buildable_features(
+    model_path: Path,
+    features: list[str],
+    n_features: int,
+) -> None:
+    if not features:
+        raise IncompatibleModelError(model_path, n_features, features)
+    buildable = buildable_feature_names()
+    unknown = [name for name in features if name not in buildable]
+    if unknown or "enforcement_status" in features:
+        raise IncompatibleModelError(model_path, n_features or len(features), features)
+    assert_training_features_exclude_label_sources(features)
+
+
 def load_model(path: PathLike) -> dict:
-    """Load a native XGBoost model. Refuses .pkl and never unpickles."""
+    """Load a native XGBoost model. Refuses .pkl and never unpickles.
+
+    Sidecar ``features`` or ``feature_names`` must match the booster names.
+    A missing sidecar is allowed: scoring then uses ``booster.feature_names``.
+    This loader never falls back to the 30-col general ``FEATURE_COLS`` list.
+    """
     model_path = assert_native_model_path(path)
     if not model_path.exists():
         raise FileNotFoundError(f"Model file not found: {model_path}")
@@ -121,22 +206,47 @@ def load_model(path: PathLike) -> dict:
 
     model = XGBClassifier()
     model.load_model(str(model_path))
+    booster_names = _booster_feature_names(model)
+    n_features = _booster_feature_count(model, booster_names)
 
     meta_path = metadata_path_for(model_path)
     metadata: dict = {}
-    features = list(FEATURE_COLS)
+    sidecar_names: Optional[list[str]] = None
     if meta_path.exists():
         metadata = json.loads(meta_path.read_text(encoding="utf-8"))
-        features = list(metadata.get("features") or features)
-    assert_training_features_exclude_label_sources(features)
+        sidecar_names = _sidecar_feature_names(metadata)
+
+    if sidecar_names is not None:
+        if booster_names and sidecar_names != booster_names:
+            raise IncompatibleModelError(
+                model_path,
+                n_features or len(sidecar_names),
+                booster_names,
+            )
+        features = list(sidecar_names)
+    else:
+        if not booster_names:
+            raise IncompatibleModelError(model_path, n_features, booster_names)
+        features = list(booster_names)
+
+    _assert_buildable_features(model_path, features, n_features or len(features))
     return {"model": model, "features": features, "metadata": metadata, "path": model_path}
+
+
+def _ensure_feature_columns(df: pd.DataFrame) -> pd.DataFrame:
+    work = df.copy()
+    if "log_claims_per_bene" not in work.columns and "claims_per_bene" in work.columns:
+        work = add_derived_features(work.fillna(0.0))
+    elif "log_total_paid" not in work.columns and "total_paid" in work.columns:
+        work = add_derived_features(work.fillna(0.0))
+    if "n_months" not in work.columns or "paid_cv" not in work.columns:
+        work = add_claim_span_features(work, claims=None)
+    return work
 
 
 def _available_xy(df: pd.DataFrame, feature_cols: list[str]):
     assert_training_features_exclude_label_sources(feature_cols)
-    work = df.copy()
-    if "log_claims_per_bene" not in work.columns and "claims_per_bene" in work.columns:
-        work = add_derived_features(work.fillna(0.0))
+    work = _ensure_feature_columns(df)
     missing_core = [c for c in CORE_FEATURE_COLS if c not in work.columns]
     if missing_core:
         raise ValueError(f"Training set is missing CORE feature columns: {missing_core}")
@@ -248,12 +358,19 @@ def predict_fraud_probability(
     bundle = load_model(model_path)
     model = bundle["model"]
     features = bundle["features"]
-    work = scored_df.copy()
-    if "log_claims_per_bene" not in work.columns and "claims_per_bene" in work.columns:
-        work = add_derived_features(work.fillna(0.0))
-    for col in features:
-        if col not in work.columns:
-            work[col] = 0.0
+    work = _ensure_feature_columns(scored_df)
+    missing = [col for col in features if col not in work.columns]
+    if missing:
+        raise IncompatibleModelError(
+            model_path,
+            len(features),
+            features,
+        )
     X = work[features].fillna(0.0).values
-    work["ml_probability"] = np.round(model.predict_proba(X)[:, 1], 4)
+    try:
+        work["ml_probability"] = np.round(model.predict_proba(X)[:, 1], 4)
+    except ValueError as exc:
+        if "Feature shape mismatch" in str(exc) or "feature" in str(exc).lower():
+            raise IncompatibleModelError(model_path, len(features), features) from exc
+        raise
     return work

@@ -257,7 +257,13 @@ def _as_records(payload: Any) -> list[dict[str, Any]]:
 
 
 def _npi_of(row: Mapping[str, Any]) -> str:
-    for key in ("npi", "NPI", "billing_provider_npi", "provider_npi"):
+    for key in (
+        "npi",
+        "NPI",
+        "BILLING_PROVIDER_NPI_NUM",
+        "billing_provider_npi",
+        "provider_npi",
+    ):
         value = row.get(key)
         if value is None:
             continue
@@ -265,6 +271,54 @@ def _npi_of(row: Mapping[str, Any]) -> str:
         if text:
             return text.zfill(10) if text.isdigit() else text
     return ""
+
+
+_INPUT_FIELD_SOURCES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("npi", ("npi", "NPI", "BILLING_PROVIDER_NPI_NUM")),
+    ("servicing_npi", ("servicing_npi", "SERVICING_PROVIDER_NPI_NUM")),
+    ("hcpcs_code", ("hcpcs_code", "HCPCS_CODE", "HCPCS_Code")),
+    ("claim_month", ("claim_month", "CLAIM_FROM_MONTH", "year_month")),
+    ("benes", ("benes", "TOTAL_PATIENTS", "TOTAL_UNIQUE_BENEFICIARIES")),
+    ("claims", ("claims", "TOTAL_CLAIM_LINES", "TOTAL_CLAIMS")),
+    ("paid", ("paid", "TOTAL_PAID", "Total_Paid")),
+)
+
+
+def _normalize_input_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Map live and legacy HHS headers onto scanner names before scan/score."""
+    normalized: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        for dest, sources in _INPUT_FIELD_SOURCES:
+            current = item.get(dest)
+            if current is not None and str(current).strip() != "":
+                continue
+            for source in sources:
+                value = item.get(source)
+                if value is None or str(value).strip() == "":
+                    continue
+                item[dest] = value
+                break
+        normalized.append(item)
+    return normalized
+
+
+def _kind_for_profile(profile: str | None, kind: str | None = None) -> str:
+    if kind:
+        resolved = KIND_ALIASES.get(str(kind).strip().lower())
+        if resolved:
+            return resolved
+    if (profile or "").strip() == "hospice":
+        return "hospice"
+    return "general"
+
+
+def _profile_for_kind(kind: str | None, profile: str | None = None) -> str:
+    if profile:
+        return str(profile)
+    if (kind or "").strip().lower() == "hospice":
+        return "hospice"
+    return "general"
 
 
 def _score_of(row: Mapping[str, Any]) -> float:
@@ -496,7 +550,8 @@ def scan_rows(
     root: Path | None = None,
 ) -> list[dict[str, Any]]:
     load_profile(profile, root=root)
-    filtered = _filter_profile_rows(profile, rows, root=root)
+    kind = _kind_for_profile(profile)
+    filtered = _filter_profile_rows(profile, _normalize_input_rows(rows), root=root)
     sample = _import_optional("detection.synthetic_sample")
     scan_fn = _first_callable(sample, ("scan_billing_codes",))
     if scan_fn is not None:
@@ -511,14 +566,15 @@ def scan_rows(
         for record in records:
             record.setdefault("score", record.get("fraud_score", 0.0))
             record.setdefault("profile", profile)
-        return rank_leads(records, profile=profile)
+            record.setdefault("kind", kind)
+        return rank_leads(records, profile=profile, kind=kind)
     # Rank claim or provider rows without ML extras.
     by_npi: dict[str, dict[str, Any]] = {}
     for row in filtered:
         npi = _npi_of(row)
         current = by_npi.setdefault(
             npi,
-            {"npi": npi, "score": 0.0, "profile": profile, "paid": 0.0},
+            {"npi": npi, "score": 0.0, "profile": profile, "kind": kind, "paid": 0.0},
         )
         paid = row.get("paid", row.get("total_paid", row.get("score", 0.0)))
         try:
@@ -527,11 +583,11 @@ def scan_rows(
             pass
         current["score"] = current["paid"]
     if by_npi:
-        return rank_leads(list(by_npi.values()), profile=profile)
+        return rank_leads(list(by_npi.values()), profile=profile, kind=kind)
     pipeline = _import_optional("detection.pipeline")
     if pipeline is None and scanner is None and sample is None:
         raise CliError(ENGINE_MISSING)
-    return rank_leads(filtered, profile=profile)
+    return rank_leads(filtered, profile=profile, kind=kind)
 
 
 def _assert_native_model(path: Path) -> None:
@@ -582,7 +638,12 @@ def _training_frame(
             return pd.DataFrame(_call_flex(matrix_fn, kind, cohort=kind))
     if rows is None:
         raise CliError("Train needs --synthetic or --input rows.")
-    frame = _as_frame(rows)
+    if hasattr(rows, "columns"):
+        frame = _as_frame(rows)
+        if "hcpcs_code" not in getattr(frame, "columns", []):
+            frame = _as_frame(_normalize_input_rows(_as_records(frame)))
+    else:
+        frame = _as_frame(_normalize_input_rows(rows))
     if features_mod is not None and scanner is not None and "hcpcs_code" in frame.columns:
         scored = scanner.score_claims(frame, min_claims=1, min_benes=0)
         labels = None
@@ -682,7 +743,38 @@ def load_model(path: Path | str) -> Any:
     fn = _first_callable(classifier, _LOAD_MODEL_NAMES)
     if fn is None:
         raise CliError("detection.ml_classifier has no load_model entry point.")
-    return fn(model_path)
+    try:
+        return fn(model_path)
+    except Exception as exc:
+        _reraise_incompatible(exc, model_path)
+        raise
+
+
+def _incompatible_error_types() -> tuple[type[BaseException], ...]:
+    classifier = _import_optional("detection.ml_classifier")
+    types: list[type[BaseException]] = []
+    if classifier is not None:
+        for name in ("IncompatibleModelError", "ModelFormatError"):
+            value = getattr(classifier, name, None)
+            if isinstance(value, type) and issubclass(value, BaseException):
+                types.append(value)
+    return tuple(types)
+
+
+def _reraise_incompatible(exc: BaseException, model_path: Path | str | None = None) -> None:
+    incompatible = _incompatible_error_types()
+    if incompatible and isinstance(exc, incompatible):
+        raise CliError(str(exc)) from exc
+    text = str(exc)
+    if "Incompatible model " in text or "Feature shape mismatch" in text:
+        if "Incompatible model " in text:
+            raise CliError(text) from exc
+        basename = Path(model_path).name if model_path else "model"
+        raise CliError(
+            f"Incompatible model {basename}: booster expects unknown features "
+            f"[, ..., ]; this tree cannot build that matrix. Use a matching "
+            ".meta.json sidecar or a model trained by this tree."
+        ) from exc
 
 
 def _feature_frame_for_score(
@@ -690,7 +782,10 @@ def _feature_frame_for_score(
     *,
     kind: str | None,
 ) -> Any:
-    frame = _as_frame(rows)
+    normalized = _normalize_input_rows(rows) if not hasattr(rows, "columns") else rows
+    frame = _as_frame(normalized)
+    if "hcpcs_code" not in getattr(frame, "columns", []):
+        frame = _as_frame(_normalize_input_rows(_as_records(frame)))
     scanner = _import_optional("detection.fraud_scanner")
     features_mod = _import_optional("detection.ml_features")
     if (
@@ -722,7 +817,9 @@ def score_rows(
     classifier = _import_optional("detection.ml_classifier")
     if classifier is None:
         raise CliError(ENGINE_MISSING)
-    frame = _feature_frame_for_score(rows, kind=kind)
+    resolved_kind = _kind_for_profile(profile, kind)
+    resolved_profile = _profile_for_kind(resolved_kind, profile)
+    frame = _feature_frame_for_score(rows, kind=resolved_kind)
     predict = _first_callable(classifier, ("predict_fraud_probability",))
     model_path = None
     if isinstance(model, Mapping):
@@ -730,11 +827,17 @@ def score_rows(
     elif isinstance(model, (str, Path)):
         model_path = model
     if predict is not None and model_path is not None:
-        result = predict(frame, model_path)
+        try:
+            result = predict(frame, model_path)
+        except Exception as exc:
+            _reraise_incompatible(exc, model_path)
+            raise
         records = _as_records(result)
         for record in records:
             record.setdefault("score", record.get("ml_probability", 0.0))
-        return rank_leads(records, profile=profile, kind=kind)
+            record.setdefault("profile", resolved_profile)
+            record.setdefault("kind", resolved_kind)
+        return rank_leads(records, profile=resolved_profile, kind=resolved_kind)
     fn = _first_callable(classifier, _SCORE_NAMES)
     if fn is None:
         raise CliError("detection.ml_classifier has no score entry point.")
@@ -745,9 +848,9 @@ def score_rows(
         model=model,
         rows=frame,
         data=frame,
-        kind=kind,
+        kind=resolved_kind,
     )
-    return rank_leads(_as_records(result), profile=profile, kind=kind)
+    return rank_leads(_as_records(result), profile=resolved_profile, kind=resolved_kind)
 
 
 def feature_columns(kind: str | None = None) -> list[str]:
@@ -816,7 +919,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 def _rows_from_args(args: argparse.Namespace, *, default_kind: str) -> list[dict[str, Any]]:
     if getattr(args, "input", None):
-        return _read_table(Path(args.input))
+        return _normalize_input_rows(_read_table(Path(args.input)))
     if getattr(args, "synthetic", False):
         kind = getattr(args, "kind", None) or default_kind
         if (getattr(args, "profile", None) or "") == "hospice":
@@ -840,7 +943,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 def _cmd_train(args: argparse.Namespace) -> int:
     rows = None
     if args.input:
-        rows = _read_table(Path(args.input))
+        rows = _normalize_input_rows(_read_table(Path(args.input)))
     path = train_model(args.kind, rows=rows, out=args.out, synthetic=args.synthetic)
     _print_json({"ok": True, "kind": KIND_ALIASES[args.kind], "model": str(path)})
     return 0
@@ -848,12 +951,13 @@ def _cmd_train(args: argparse.Namespace) -> int:
 
 def _cmd_score(args: argparse.Namespace) -> int:
     default_kind = args.kind or "general"
+    resolved_kind = KIND_ALIASES.get(default_kind, default_kind)
     rows = _rows_from_args(args, default_kind=default_kind)
     leads = score_with_model_path(
         args.model,
         rows,
-        kind=KIND_ALIASES.get(default_kind, default_kind),
-        profile=args.profile,
+        kind=resolved_kind,
+        profile=_profile_for_kind(resolved_kind, args.profile),
     )
     if args.out:
         export_leads(leads, args.out, fmt=args.format)
@@ -952,6 +1056,15 @@ def main(argv: list[str] | None = None) -> int:
     except CliError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    except Exception as exc:
+        incompatible = _incompatible_error_types()
+        if incompatible and isinstance(exc, incompatible):
+            print(str(exc), file=sys.stderr)
+            return 2
+        if "Incompatible model " in str(exc):
+            print(str(exc), file=sys.stderr)
+            return 2
+        raise
 
 
 if __name__ == "__main__":

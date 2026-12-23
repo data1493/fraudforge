@@ -71,6 +71,34 @@ GIP_FEATURE_COLS = [
 GENERAL_FEATURE_COLS = CORE_FEATURE_COLS + DERIVED_FEATURE_COLS
 HOSPICE_FEATURE_COLS = GENERAL_FEATURE_COLS + GIP_FEATURE_COLS
 
+# Extra columns the v29 release boosters expect. Local trainers keep the
+# 30-col general / 38-col hospice lists above and write those names to the sidecar.
+V29_SPAN_FEATURE_COLS = [
+    "n_months",
+    "n_states",
+    "log_total_paid",
+    "paid_cv",
+    "max_month_paid_ratio",
+    "quarterly_growth",
+    "max_quarterly_spike",
+]
+STATE_COLUMNS = (
+    "state",
+    "STATE",
+    "provider_state",
+    "billing_state",
+    "BILLING_PROVIDER_STATE",
+    "practice_state",
+)
+
+
+def buildable_feature_names() -> frozenset[str]:
+    """Feature names this tree can materialize for scoring."""
+    names = set(GENERAL_FEATURE_COLS) | set(HOSPICE_FEATURE_COLS) | set(GIP_FEATURE_COLS)
+    names.update(V29_SPAN_FEATURE_COLS)
+    names.discard("enforcement_status")
+    return frozenset(names)
+
 _SOURCE_WEIGHTS = {
     "leie": 1.00,
     "synthetic": 1.00,
@@ -130,9 +158,11 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
 
     out["log_paid_per_claim"] = np.log1p(out["paid_per_claim"].clip(lower=0))
     out["log_claims_per_bene"] = np.log1p(out["claims_per_bene"].clip(lower=0))
-    out["paid_per_bene"] = np.log1p(
-        (out["total_paid"] / out["total_benes"].clip(lower=1)).clip(upper=1e8)
-    )
+    # Raw ratio: v29 boosters also carry a separate log_paid_per_bene column.
+    out["paid_per_bene"] = (
+        out["total_paid"] / out["total_benes"].clip(lower=1)
+    ).clip(upper=1e8)
+    out["log_total_paid"] = np.log1p(out["total_paid"].clip(lower=0))
     out["code_narrowness"] = 0.0
     out["billing_intensity"] = np.log1p(
         out["z_paid"].clip(lower=0) * out["z_claims_per_bene"].clip(lower=0)
@@ -176,7 +206,135 @@ def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
         out["sustained_pure_gip_months"].clip(lower=0.0)
         * out["gip_cap_breach_ratio"].clip(lower=0.0, upper=1.0)
     )
+    if "n_months" in out.columns:
+        out["n_months"] = pd.to_numeric(out["n_months"], errors="coerce").fillna(0.0)
     return out
+
+
+def _quarter_key(month: object) -> str:
+    text = str(month).strip()
+    if len(text) >= 7 and text[4] == "-":
+        try:
+            month_num = int(text[5:7])
+        except ValueError:
+            return text
+        if 1 <= month_num <= 12:
+            quarter = (month_num - 1) // 3 + 1
+            return f"{text[:4]}-Q{quarter}"
+    return text
+
+
+def add_claim_span_features(
+    features: pd.DataFrame,
+    claims: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
+    """Add month, state, and quarter span columns used by the v29 boosters."""
+    out = features.copy()
+    defaults = {
+        "n_months": 0.0,
+        "n_states": 1.0,
+        "paid_cv": 0.0,
+        "max_month_paid_ratio": 0.0,
+        "quarterly_growth": 0.0,
+        "max_quarterly_spike": 1.0,
+    }
+    if "n_months" in out.columns:
+        out["n_months"] = pd.to_numeric(out["n_months"], errors="coerce").fillna(0.0)
+    for col, default in defaults.items():
+        if col not in out.columns:
+            out[col] = default
+
+    if claims is None or claims.empty or "npi" not in out.columns:
+        return out
+
+    from detection.fraud_scanner import normalize_claims
+
+    try:
+        view = normalize_claims(claims)
+    except ValueError:
+        view = claims.copy()
+        if "npi" not in view.columns:
+            return out
+        view["npi"] = view["npi"].astype(str).str.strip()
+        if "claim_month" not in view.columns:
+            view["claim_month"] = "unknown"
+        if "paid" not in view.columns:
+            view["paid"] = 0.0
+        view["paid"] = pd.to_numeric(view["paid"], errors="coerce").fillna(0.0)
+
+    view["npi"] = view["npi"].astype(str)
+    state_col = next((name for name in STATE_COLUMNS if name in view.columns), None)
+    if state_col is None:
+        for candidate in STATE_COLUMNS:
+            if candidate in claims.columns:
+                view[candidate] = claims[candidate].values
+                state_col = candidate
+                break
+
+    monthly = (
+        view.groupby(["npi", "claim_month"], as_index=False)["paid"]
+        .sum()
+        .sort_values(["npi", "claim_month"])
+    )
+    span_rows: list[dict] = []
+    state_counts = (
+        view.groupby("npi")[state_col].nunique()
+        if state_col is not None
+        else None
+    )
+    for npi, group in monthly.groupby("npi"):
+        paid = pd.to_numeric(group["paid"], errors="coerce").fillna(0.0)
+        total = float(paid.sum())
+        mean = float(paid.mean()) if len(paid) else 0.0
+        std = float(paid.std(ddof=0)) if len(paid) else 0.0
+        paid_cv = (std / mean) if mean else 0.0
+        max_ratio = (float(paid.max()) / total) if total else 0.0
+        quarters = (
+            group.assign(quarter=group["claim_month"].map(_quarter_key))
+            .groupby("quarter")["paid"]
+            .sum()
+            .sort_index()
+        )
+        if len(quarters) >= 2:
+            first = float(quarters.iloc[0])
+            last = float(quarters.iloc[-1])
+            quarterly_growth = (last - first) / max(abs(first), 1.0)
+        else:
+            quarterly_growth = 0.0
+        if len(quarters):
+            median_q = float(quarters.median())
+            max_quarterly_spike = (
+                float(quarters.max()) / median_q if median_q else 1.0
+            )
+        else:
+            max_quarterly_spike = 1.0
+        n_states = (
+            float(state_counts.get(npi, 1.0))
+            if state_counts is not None
+            else 1.0
+        )
+        span_rows.append(
+            {
+                "npi": str(npi),
+                "n_months": float(group["claim_month"].nunique()),
+                "n_states": n_states if n_states else 1.0,
+                "paid_cv": float(paid_cv),
+                "max_month_paid_ratio": float(max_ratio),
+                "quarterly_growth": float(quarterly_growth),
+                "max_quarterly_spike": float(max_quarterly_spike),
+            }
+        )
+    if not span_rows:
+        return out
+    span = pd.DataFrame(span_rows)
+    out["npi"] = out["npi"].astype(str)
+    merged = out.drop(
+        columns=[col for col in defaults if col in out.columns],
+        errors="ignore",
+    ).merge(span, on="npi", how="left")
+    for col, default in defaults.items():
+        merged[col] = pd.to_numeric(merged[col], errors="coerce").fillna(default)
+    return merged
 
 
 def build_gip_features(claims: Optional[pd.DataFrame] = None) -> pd.DataFrame:
@@ -226,6 +384,7 @@ def build_features(
         "claims_per_bene",
         "paid_per_claim",
         "n_hcpcs",
+        "n_months",
         "spike_ratio",
     ]
     cat_cols = ["specialty_weight"]
@@ -248,6 +407,7 @@ def build_features(
             features[col] = features[col].fillna(0.0)
 
     features = add_derived_features(features)
+    features = add_claim_span_features(features, claims=claims)
     return features
 
 
