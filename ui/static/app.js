@@ -2,6 +2,29 @@
 (function () {
   const panels = document.querySelectorAll("[data-panel]");
   const tabs = document.querySelectorAll("[data-tab]");
+  const PIP_LINE = "pip install -r ui/requirements.txt -r requirements-ml.txt";
+  const PROFILE_LABELS = {
+    aba: "ABA therapy",
+    ambulance_fraud: "Ambulance",
+    behavioral: "Behavioral health",
+    behavioral_mill: "Behavioral health mill",
+    day_hab: "Day habilitation",
+    dialysis: "Dialysis",
+    dme: "Durable medical equipment",
+    fqhc: "Community health center",
+    genetic: "Genetic testing",
+    home_health: "Home health",
+    hospice: "Hospice",
+    nemt_transport: "Non-emergency transport",
+    specialty_drug: "Specialty drugs",
+    telehealth: "Telehealth",
+  };
+
+  let storedLeads = [];
+  let sortKey = "rank";
+  let sortDir = 1;
+  let showAllLeads = true;
+  let lastMlReady = true;
 
   function show(name) {
     tabs.forEach((tab) => tab.classList.toggle("is-on", tab.dataset.tab === name));
@@ -23,8 +46,9 @@
 
   const STATUS = { ready: "Ready", running: "Running…", done: "Done", blocked: "Blocked" };
 
-  function dump(el, data) {
-    const pre = el.querySelector("pre") || el.appendChild(document.createElement("pre"));
+  function dump(data) {
+    const pre = document.getElementById("raw-json-body");
+    if (!pre) return;
     pre.classList.remove("empty");
     pre.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
   }
@@ -33,6 +57,8 @@
     document.querySelectorAll("[data-action]").forEach((btn) => {
       btn.disabled = busy;
     });
+    const progress = document.getElementById("score-progress");
+    if (progress) progress.hidden = !busy;
   }
 
   function chromeStatus(state) {
@@ -90,11 +116,72 @@
       .replace(/'/g, "&#39;");
   }
 
+  function selectedProfile() {
+    const sel = document.getElementById("profile-select");
+    const value = sel && sel.value ? sel.value : "hospice";
+    return PROFILE_LABELS[value] ? value : "hospice";
+  }
+
+  function setMlBlocked(blocked) {
+    lastMlReady = !blocked;
+    const detectCard = document.getElementById("ml-blocked");
+    const homeCard = document.getElementById("ml-home");
+    if (detectCard) detectCard.hidden = !blocked;
+    if (homeCard) homeCard.hidden = !blocked;
+  }
+
+  function setExportConfirm(text) {
+    const el = document.getElementById("export-confirm");
+    if (!el) return;
+    if (!text) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+    el.hidden = false;
+    el.textContent = text;
+  }
+
+  function compareLead(a, b) {
+    const left = a && a[sortKey];
+    const right = b && b[sortKey];
+    if (sortKey === "rank" || sortKey === "score") {
+      return (Number(left) - Number(right)) * sortDir;
+    }
+    return String(left == null ? "" : left).localeCompare(String(right == null ? "" : right)) * sortDir;
+  }
+
+  function fillLeadTable(leads) {
+    const tbody = document.getElementById("leads-tbody");
+    const wrap = document.getElementById("leads-wrap");
+    const countLine = document.getElementById("lead-count-line");
+    if (!tbody || !wrap) return;
+    tbody.innerHTML = "";
+    const rows = leads.slice().sort(compareLead);
+    rows.forEach((row) => {
+      const tr = document.createElement("tr");
+      ["rank", "npi", "score", "profile", "kind", "label"].forEach((key) => {
+        const td = document.createElement("td");
+        td.textContent = row[key] == null ? "" : String(row[key]);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    wrap.hidden = rows.length === 0;
+    wrap.classList.toggle("is-compact", !showAllLeads && rows.length > 12);
+    if (countLine) {
+      countLine.textContent = rows.length
+        ? rows.length + " ranked review leads"
+        : "Ranked review leads";
+    }
+  }
+
   function renderLeads(data, state) {
     const helpEl = document.getElementById("detect-help");
     const body = document.getElementById("detect-body");
     const homeLeads = document.getElementById("home-leads");
     const bannerLeads = document.getElementById("banner-leads");
+    const zeroEl = document.getElementById("zero-lead");
     if (state === "running") {
       if (helpEl) {
         helpEl.hidden = false;
@@ -104,9 +191,13 @@
         body.hidden = true;
         body.innerHTML = "";
       }
+      const wrapRunning = document.getElementById("leads-wrap");
+      if (wrapRunning) wrapRunning.hidden = true;
+      if (zeroEl) zeroEl.hidden = true;
       return;
     }
     const leads = (data && data.leads) || [];
+    storedLeads = leads.slice();
     const helper =
       (data && data.display && data.display.helper) ||
       (data && data.error) ||
@@ -117,6 +208,8 @@
         ? leads.length + " ranked leads"
         : "No ranked leads yet";
     }
+    const scoredEmpty = Boolean(data && data.scored && !leads.length && data.ml_ready !== false);
+    if (zeroEl) zeroEl.hidden = !scoredEmpty;
     if (!leads.length) {
       if (helpEl) {
         helpEl.hidden = false;
@@ -126,6 +219,10 @@
         body.hidden = true;
         body.innerHTML = "";
       }
+      const wrapEmpty = document.getElementById("leads-wrap");
+      if (wrapEmpty) wrapEmpty.hidden = true;
+      const tbody = document.getElementById("leads-tbody");
+      if (tbody) tbody.innerHTML = "";
       return;
     }
     if (helpEl) {
@@ -133,11 +230,12 @@
       helpEl.textContent = helper;
     }
     if (!body) return;
-    body.hidden = false;
+    body.hidden = true;
     body.innerHTML = "";
-    leads.slice(0, 24).forEach((row) => {
+    leads.forEach((row) => {
       const line = document.createElement("p");
       line.className = "lede";
+      line.hidden = true;
       line.textContent =
         "Rank " +
         escapeText(row.rank) +
@@ -147,6 +245,7 @@
         escapeText(row.score);
       body.appendChild(line);
     });
+    fillLeadTable(leads);
   }
 
   async function loadHome() {
@@ -171,6 +270,7 @@
         ml.className = "stat-value " + (data.ml_ready ? "cyan" : "mute");
       }
       if (bannerMl) bannerMl.textContent = scoring;
+      setMlBlocked(!data.ml_ready);
       if (data.leads) renderLeads(data);
     } catch (err) {
       if (online) {
@@ -188,7 +288,8 @@
     try {
       const data = await api("/api/detection");
       renderLeads(data);
-      setChips("detect-score", data && data.ml_ready ? "ready" : "blocked");
+      setChips("detect-score", data && data.ml_ready ? (data.leads && data.leads.length ? "done" : "ready") : "blocked");
+      setMlBlocked(!(data && data.ml_ready));
       const helpEl = document.getElementById("detect-help");
       if (helpEl && data && data.display && data.display.helper && !(data.leads || []).length) {
         helpEl.hidden = false;
@@ -205,20 +306,29 @@
   }
 
   async function runDetectScore() {
-    const out = document.getElementById("out-detect");
     setBusy(true);
     setChips("detect-score", STATUS.running);
+    setExportConfirm("");
     renderLeads({}, "running");
-    if (out) dump(out, { status: "Running…" });
+    dump({ status: "Running…" });
     try {
       const data = await api("/api/detection/score", {
         method: "POST",
-        body: JSON.stringify({ profile: "hospice", kind: "hospice", synthetic: true }),
+        body: JSON.stringify({ profile: selectedProfile(), synthetic: true }),
       });
+      const leads = (data && data.leads) || [];
       const status = data && data.scored ? STATUS.done : STATUS.blocked;
       setChips("detect-score", status);
+      setMlBlocked(!(data && data.ml_ready) && !(data && data.scored));
       renderLeads(data);
-      if (out) dump(out, data);
+      dump(data);
+      if (data && data.scored && !leads.length) {
+        const helpEl = document.getElementById("detect-help");
+        if (helpEl) {
+          helpEl.hidden = false;
+          helpEl.textContent = "This profile returned 0 ranked leads.";
+        }
+      }
       loadHome();
     } catch (err) {
       setChips("detect-score", STATUS.blocked);
@@ -229,7 +339,7 @@
         error: failText(err),
         display: { helper: failText(err) },
       });
-      if (out) dump(out, (err && err.detail) || err);
+      dump((err && err.detail) || err);
     } finally {
       setBusy(false);
     }
@@ -248,7 +358,6 @@
   }
 
   async function runDetectExport(fmt) {
-    const out = document.getElementById("out-detect");
     setBusy(true);
     setChips("detect-score", STATUS.running);
     try {
@@ -259,26 +368,46 @@
       const status = data && data.ok ? STATUS.done : STATUS.blocked;
       setChips("detect-score", status);
       renderLeads({
-        leads: (data && data.leads) || [],
+        leads: (data && data.leads) || storedLeads,
+        scored: Boolean((data && data.leads && data.leads.length) || storedLeads.length),
         error: data && data.error,
         display: (data && data.display) || {},
       });
-      if (out) dump(out, { format: data.format, filename: data.filename, count: data.count, ok: data.ok, error: data.error });
+      dump({ format: data.format, filename: data.filename, count: data.count, ok: data.ok, error: data.error });
       if (data && data.ok && data.body) {
         const mime = fmt === "json" ? "application/json" : "text/csv";
-        downloadBody(data.filename || ("detection-leads." + fmt), data.body, mime);
+        const filename = data.filename || ("detection-leads." + fmt);
+        downloadBody(filename, data.body, mime);
+        setExportConfirm(
+          "Exported " +
+            String(data.count || 0) +
+            " ranked review leads as " +
+            String(fmt).toUpperCase() +
+            " (" +
+            filename +
+            ")."
+        );
+      } else {
+        setExportConfirm("");
       }
       loadHome();
     } catch (err) {
       setChips("detect-score", STATUS.blocked);
       renderLeads({
-        leads: [],
+        leads: storedLeads,
         error: failText(err),
         display: { helper: failText(err) },
       });
-      if (out) dump(out, (err && err.detail) || err);
+      dump((err && err.detail) || err);
     } finally {
       setBusy(false);
+    }
+  }
+
+  function copyInstall() {
+    const text = PIP_LINE;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
     }
   }
 
@@ -286,6 +415,30 @@
     const jump = event.target.closest("[data-jump]");
     if (jump) {
       show(jump.dataset.jump);
+      return;
+    }
+    const copyBtn = event.target.closest("[data-copy]");
+    if (copyBtn) {
+      copyInstall();
+      return;
+    }
+    const sortBtn = event.target.closest("[data-sort]");
+    if (sortBtn) {
+      const key = sortBtn.dataset.sort;
+      if (sortKey === key) sortDir = -sortDir;
+      else {
+        sortKey = key;
+        sortDir = 1;
+      }
+      fillLeadTable(storedLeads);
+      return;
+    }
+    const showAll = event.target.closest("[data-show-all]");
+    if (showAll) {
+      showAllLeads = true;
+      fillLeadTable(storedLeads);
+      const raw = document.getElementById("raw-json");
+      if (raw && showAll.dataset.showAll === "json") raw.open = true;
       return;
     }
     const btn = event.target.closest("[data-action]");
@@ -307,25 +460,6 @@
     })
     .catch(() => {});
 
-  function persistGuide() {
-    document.querySelectorAll("[data-guide]").forEach((box) => {
-      const key = "ff-guide-" + box.dataset.guide;
-      box.addEventListener("change", () => {
-        try {
-          localStorage.setItem(key, box.checked ? "1" : "0");
-        } catch (err) {
-          /* ignore */
-        }
-      });
-      try {
-        box.checked = localStorage.getItem(key) === "1";
-      } catch (err) {
-        /* ignore */
-      }
-    });
-  }
-
-  persistGuide();
   loadHome();
   loadDetectStatus();
   api("/api/guide").catch(() => {});

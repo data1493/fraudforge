@@ -13,9 +13,9 @@
     <header class="top">
       <div class="brand">
         <span class="mark">FF</span>
-        <div>
+        <div class="brand-copy">
           <h1>FraudForge</h1>
-          <p class="dek">Detection</p>
+          <p class="dek">Local detection</p>
         </div>
       </div>
       <p class="lock-line">Score billing-code rows. Export ranked review leads as CSV or JSON.</p>
@@ -34,71 +34,9 @@
       <section id="panel-home" class="panel is-on" data-panel="home">
         <div class="home-hero">
           <h2 class="home-title">Home</h2>
-          <p class="lede">Score synthetic billing-code rows and export ranked review leads. Ranked leads are review aids, not findings.</p>
+          <p class="lede">The local app is running. Score synthetic billing-code rows, review the ranked table, then export CSV or JSON.</p>
+          <p class="disclaimer">Results are leads for review, not findings of fraud. Never report anyone based only on this tool.</p>
         </div>
-        <article class="glass" id="get-started">
-          <p class="kicker cyan">Get started</p>
-          <h2>Get started</h2>
-          <p class="lede" id="guide-lede">Follow these steps to score and export leads.</p>
-          <ol class="guide" id="guide-steps">
-            <li>
-              <label><input type="checkbox" data-guide="1" /> <span class="n">1.</span> Clone the repo</label>
-              <pre class="cmd">git clone https://github.com/data1493/fraudforge.git
-cd fraudforge</pre>
-            </li>
-            <li>
-              <label><input type="checkbox" data-guide="2" /> <span class="n">2.</span> Install &amp; run</label>
-              <pre class="cmd">uvicorn ui.server:app --host 127.0.0.1 --port 8765</pre>
-            </li>
-            <li>
-              <label><input type="checkbox" data-guide="3" /> <span class="n">3.</span> Open Home</label>
-              <p class="empty">http://127.0.0.1:8765</p>
-            </li>
-            <li>
-              <label><input type="checkbox" data-guide="4" /> <span class="n">4.</span> Score billing leads</label>
-              <p class="empty">synthetic billing-code rows</p>
-            </li>
-            <li>
-              <label><input type="checkbox" data-guide="5" /> <span class="n">5.</span> Review ranked leads</label>
-              <p class="empty">rank, provider id, score</p>
-            </li>
-            <li>
-              <label><input type="checkbox" data-guide="6" /> <span class="n">6.</span> Export CSV or JSON</label>
-              <p class="empty">ranked review leads only</p>
-            </li>
-          </ol>
-          <div class="btn-row">
-            <button type="button" class="btn cyan" data-jump="detect">Open Detection</button>
-            <button type="button" class="btn cyan" data-action="detect-score">Score billing leads</button>
-            <button type="button" class="btn ghost" data-action="export-csv">Export CSV</button>
-            <button type="button" class="btn ghost" data-action="export-json">Export JSON</button>
-          </div>
-        </article>
-        <article class="glass" id="how-to-run">
-          <p class="kicker">How to run</p>
-          <h2>How to run</h2>
-          <p class="lede">Clone, make a venv, then run the app.</p>
-          <ol class="howto" id="howto-steps">
-            <li>
-              <span class="kicker">Clone</span>
-              <pre class="cmd">git clone https://github.com/data1493/fraudforge.git
-cd fraudforge</pre>
-            </li>
-            <li>
-              <span class="kicker">venv</span>
-              <pre class="cmd">python3.11 -m venv .venv
-source .venv/bin/activate</pre>
-            </li>
-            <li>
-              <span class="kicker">Install</span>
-              <pre class="cmd">pip install -r ui/requirements.txt</pre>
-            </li>
-            <li>
-              <span class="kicker">Run</span>
-              <pre class="cmd">uvicorn ui.server:app --host 127.0.0.1 --port 8765</pre>
-            </li>
-          </ol>
-        </article>
         <div class="grid three stat-trio" id="home-status">
           <article class="glass">
             <p class="kicker">App status</p>
@@ -113,9 +51,41 @@ source .venv/bin/activate</pre>
             <p class="stat-value mute" id="home-leads">—</p>
           </article>
         </div>
-        <article class="glass">
-          <p class="kicker">Quick actions</p>
-          <p class="lede">Score synthetic rows, then export ranked review leads as CSV or JSON.</p>
+        <article class="glass" id="ml-home" hidden>
+          <p class="kicker amber">ML extras needed</p>
+          <h2>Scoring is blocked until ML extras are installed</h2>
+          <p class="lede">Copy this command, run it in the project folder, then restart the app. Listing still works without those extras. Score and export stay closed until they are installed.</p>
+          <pre class="cmd" id="ml-home-cmd">pip install -r ui/requirements.txt -r requirements-ml.txt</pre>
+          <div class="btn-row">
+            <button type="button" class="btn ghost" data-copy="ml-install">Copy install command</button>
+          </div>
+        </article>
+        <article class="glass" id="get-started">
+          <p class="kicker cyan">Next steps</p>
+          <h2>Use the running app</h2>
+          <p class="lede" id="guide-lede">You already launched FraudForge. Pick a profile, score, review, then export.</p>
+          <ol class="guide" id="guide-steps">
+            <li>
+              <span class="n">1.</span> Confirm the Online pill
+              <p class="empty">The chip at the top should read Online.</p>
+            </li>
+            <li>
+              <span class="n">2.</span> Open Detection
+              <p class="empty">Choose one of the 14 billing-code profiles.</p>
+            </li>
+            <li>
+              <span class="n">3.</span> Score billing leads
+              <p class="empty">synthetic billing-code rows</p>
+            </li>
+            <li>
+              <span class="n">4.</span> Review ranked leads
+              <p class="empty">rank, provider id, score</p>
+            </li>
+            <li>
+              <span class="n">5.</span> Export CSV or JSON
+              <p class="empty">ranked review leads only</p>
+            </li>
+          </ol>
           <div class="btn-row">
             <button type="button" class="btn cyan" data-jump="detect">Open Detection</button>
             <button type="button" class="btn cyan" data-action="detect-score">Score billing leads</button>
@@ -123,32 +93,120 @@ source .venv/bin/activate</pre>
             <button type="button" class="btn ghost" data-action="export-json">Export JSON</button>
           </div>
         </article>
+        <article class="glass" id="how-to-run">
+          <p class="kicker">Restart later</p>
+          <h2>How to run</h2>
+          <p class="lede">Use these commands when you need to start the app again. Scoring needs the UI packages and the ML extras.</p>
+          <ol class="howto" id="howto-steps">
+            <li>
+              <span class="kicker">venv</span>
+              <pre class="cmd">python3.11 -m venv .venv
+source .venv/bin/activate</pre>
+            </li>
+            <li>
+              <span class="kicker">Install</span>
+              <pre class="cmd" id="howto-install">pip install -r ui/requirements.txt -r requirements-ml.txt</pre>
+            </li>
+            <li>
+              <span class="kicker">Run</span>
+              <pre class="cmd">uvicorn ui.server:app --host 127.0.0.1 --port 8765</pre>
+            </li>
+          </ol>
+        </article>
       </section>
 
       <section id="panel-detect" class="panel" hidden data-panel="detect">
         <article class="glass" id="detect-card">
           <p class="kicker cyan">Billing-code leads</p>
           <h2>Billing-code leads</h2>
-          <p class="lede">Score synthetic billing-code rows. Export ranked review leads as CSV or JSON. Native .json or .ubj models only.</p>
+          <p class="lede">Pick a billing-code profile, score synthetic rows, then review the ranked table. Native .json or .ubj models only.</p>
+          <p class="disclaimer">Results are leads for review, not findings of fraud. Never report anyone based only on this tool.</p>
+
+          <div class="field-block">
+            <label class="field-label" for="profile-select">Billing-code profile</label>
+            <select class="field" id="profile-select" name="profile">
+              <option value="aba">ABA therapy</option>
+              <option value="ambulance_fraud">Ambulance</option>
+              <option value="behavioral">Behavioral health</option>
+              <option value="behavioral_mill">Behavioral health mill</option>
+              <option value="day_hab">Day habilitation</option>
+              <option value="dialysis">Dialysis</option>
+              <option value="dme">Durable medical equipment</option>
+              <option value="fqhc">Community health center</option>
+              <option value="genetic">Genetic testing</option>
+              <option value="home_health">Home health</option>
+              <option value="hospice" selected>Hospice</option>
+              <option value="nemt_transport">Non-emergency transport</option>
+              <option value="specialty_drug">Specialty drugs</option>
+              <option value="telehealth">Telehealth</option>
+            </select>
+          </div>
+
+          <article class="legend" id="score-legend">
+            <p class="kicker">Score legend</p>
+            <h3>What the score means</h3>
+            <p class="lede">The score is a review rank for this run. A higher number means review that provider sooner. It is not a probability of fraud, not a legal finding, and not a cutoff that proves wrongdoing.</p>
+            <ul class="legend-list">
+              <li><strong>Higher score</strong> — look at this row earlier in the review queue.</li>
+              <li><strong>Lower score</strong> — still a lead, just later in the same queue.</li>
+              <li><strong>No threshold</strong> — FraudForge does not mark a row as fraud.</li>
+            </ul>
+          </article>
+
           <div class="btn-row">
             <button type="button" class="btn cyan" data-action="detect-score">Score billing leads</button>
             <button type="button" class="btn ghost" data-action="export-csv">Export CSV</button>
             <button type="button" class="btn ghost" data-action="export-json">Export JSON</button>
             <span class="chip status" data-chip="detect-score">Ready</span>
           </div>
+          <progress class="score-progress" id="score-progress" max="1" hidden></progress>
           <p class="empty" id="detect-help">No ranked leads yet — score synthetic rows first</p>
+
+          <article class="blocked-card" id="ml-blocked" hidden>
+            <p class="kicker amber">Blocked</p>
+            <h3>Install ML extras to score</h3>
+            <p class="lede" id="ml-blocked-copy">Scoring needs the UI packages and the ML extras. Copy the command, install, then restart the app. Score and export stay closed until then.</p>
+            <pre class="cmd" id="ml-install-cmd">pip install -r ui/requirements.txt -r requirements-ml.txt</pre>
+            <div class="btn-row">
+              <button type="button" class="btn ghost" data-copy="ml-install">Copy install command</button>
+            </div>
+          </article>
+
+          <p class="export-confirm" id="export-confirm" hidden></p>
+          <p class="zero-lead" id="zero-lead" hidden>This profile returned 0 ranked leads. The score finished, but no providers matched this billing-code profile. Pick another profile and score again.</p>
+
           <div id="detect-body" hidden></div>
+          <div class="table-wrap" id="leads-wrap" hidden>
+            <div class="table-toolbar">
+              <p class="lede" id="lead-count-line">Ranked review leads</p>
+              <button type="button" class="btn ghost" data-show-all="leads">Show all leads</button>
+            </div>
+            <table class="table" id="leads-table">
+              <thead>
+                <tr>
+                  <th><button type="button" class="sort-btn" data-sort="rank">Rank</button></th>
+                  <th><button type="button" class="sort-btn" data-sort="npi">NPI</button></th>
+                  <th><button type="button" class="sort-btn" data-sort="score">Score</button></th>
+                  <th><button type="button" class="sort-btn" data-sort="profile">Profile</button></th>
+                  <th><button type="button" class="sort-btn" data-sort="kind">Kind</button></th>
+                  <th><button type="button" class="sort-btn" data-sort="label">Label</button></th>
+                </tr>
+              </thead>
+              <tbody id="leads-tbody"></tbody>
+            </table>
+          </div>
         </article>
-        <article class="glass out" id="out-detect">
+        <details class="glass out" id="raw-json">
+          <summary>Raw JSON</summary>
           <p class="kicker">Result</p>
-          <pre class="empty">Score synthetic rows. Ranked leads appear here.</pre>
-        </article>
+          <pre class="empty" id="raw-json-body">Score synthetic rows. Ranked leads appear in the table. Raw JSON stays collapsed here.</pre>
+        </details>
       </section>
     </main>
 
     <footer>
       <span id="health-line">Detection · scoring · CSV/JSON export</span>
-      <span>Ranked leads are review aids</span>
+      <span>Results are leads for review, not findings of fraud. Never report anyone based only on this tool.</span>
     </footer>
   </div>
   <script src="/static/app.js"></script>
