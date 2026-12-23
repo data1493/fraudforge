@@ -12,7 +12,7 @@ HHS publishes monthly Medicaid provider spending by billing NPI, servicing NPI, 
 - Publisher: U.S. Department of Health and Human Services, HHS Open Data
 - Underlying source: CMS T-MSIS (fee-for-service, managed care, and CHIP)
 
-Expected columns:
+Expected columns on the live HHS file:
 
 | Column | Meaning |
 | --- | --- |
@@ -20,13 +20,22 @@ Expected columns:
 | `SERVICING_PROVIDER_NPI_NUM` | Servicing provider NPI |
 | `HCPCS_CODE` | Procedure or revenue code |
 | `CLAIM_FROM_MONTH` | Month (`YYYY-MM`) |
-| `TOTAL_UNIQUE_BENEFICIARIES` | Unique beneficiaries |
-| `TOTAL_CLAIMS` | Claim count |
+| `TOTAL_PATIENTS` | Unique beneficiaries (live header) |
+| `TOTAL_CLAIM_LINES` | Claim-line count (live header) |
 | `TOTAL_PAID` | Dollars paid |
+
+Older extracts used these legacy count headers instead:
+
+| Column | Meaning |
+| --- | --- |
+| `TOTAL_UNIQUE_BENEFICIARIES` | Unique beneficiaries (legacy header) |
+| `TOTAL_CLAIMS` | Claim count (legacy header) |
+
+If both live and legacy count columns are present, the loader prefers the live names `TOTAL_PATIENTS` and `TOTAL_CLAIM_LINES`.
 
 CMS suppresses rows with fewer than 12 beneficiaries or 12 claims. Hospice General Inpatient and Routine Home Care appear as revenue codes `0659` and `0650` when the state reports them on professional or outpatient lines.
 
-`detection.fraud_scanner.load_claims` reads this schema, and also accepts the already-normalized names `npi`, `hcpcs_code`, `claim_month`, `benes`, `claims`, and `paid`.
+`detection.fraud_scanner.load_claims` reads the live headers, the legacy headers, and the already-normalized names `npi`, `hcpcs_code`, `claim_month`, `benes`, `claims`, and `paid`.
 
 ## Medicare provider utilization (CMS)
 
@@ -70,12 +79,19 @@ Do not commit model weights. Optional pretrained native XGBoost files are GitHub
 - [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) — General / Medicaid model
 - [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases) — Hospice model
 
-Download those assets from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, keep them in a git-ignored folder such as `data/models/`, and score with `python -m detection.cli score --model`. You can also train locally with `python -m detection.train`.
+Download those assets from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, keep them in a git-ignored folder such as `data/models/`, and score with:
+
+```bash
+python -m detection.cli score --kind general --model data/models/medicaid_v29.ubj --synthetic
+python -m detection.cli score --kind hospice --model data/models/hospice_v29_clean.ubj --synthetic
+```
+
+You can also train locally with `python -m detection.train`.
 
 Train locally after you download the public files, or train on the synthetic sample:
 
 ```bash
-pip install -r requirements-ml.txt
+pip install -r requirements.txt -r requirements-ml.txt
 python -m detection.train --model general --synthetic --out data/models
 python -m detection.train --model hospice --synthetic --out data/models
 ```
@@ -90,4 +106,6 @@ python -m detection.train --model general \
   --out data/models
 ```
 
-See [requirements-ml.txt](../requirements-ml.txt) for the detection extras. The review UI keeps its own requirements in [ui/requirements.txt](../ui/requirements.txt).
+See [requirements.txt](../requirements.txt) for the core install (PyYAML) and [requirements-ml.txt](../requirements-ml.txt) for the detection extras. The review UI keeps its own requirements in [ui/requirements.txt](../ui/requirements.txt).
+
+Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
