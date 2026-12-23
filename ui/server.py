@@ -6,7 +6,7 @@ as CSV or JSON. Does not open ``.db``. Does not browse external data.
 
 Run from repo root::
 
-    pip install -r ui/requirements.txt
+    pip install -r ui/requirements.txt -r requirements-ml.txt
     uvicorn ui.server:app --host 127.0.0.1 --port 8765
 
 Not a stranger CLI. See ui/README.md.

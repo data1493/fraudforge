@@ -11,7 +11,7 @@ git clone https://github.com/data1493/fraudforge.git
 cd fraudforge
 python3.11 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r ui/requirements.txt
+pip install -r ui/requirements.txt -r requirements-ml.txt
 uvicorn ui.server:app --host 127.0.0.1 --port 8765
 ```
 
@@ -38,6 +38,6 @@ The app has no login, so it defends the browser side itself (`ui/server.py`, `lo
 ## Tests
 
 ```bash
-pip install -r ui/requirements.txt -r requirements-dev.txt
+pip install -r ui/requirements.txt -r requirements-ml.txt -r requirements-dev.txt
 pytest
 ```

@@ -25,19 +25,21 @@ PLAIN_BLOCKED = "Blocked"
 RUN_DONE = "done"
 RUN_BLOCKED = "blocked"
 HOME_HEADLINE = "Home"
-HOME_SUB = "Score billing-code rows and export ranked review leads as CSV or JSON."
+HOME_SUB = "The local app is running. Score billing-code rows and export ranked review leads as CSV or JSON."
 GUIDE_TITLE = "Get started"
 GUIDE_LEDE = "Follow these steps to score and export leads."
 HOWTO_TITLE = "How to run"
 CLONE_HELPER = "git clone https://github.com/data1493/fraudforge.git\ncd fraudforge"
 VENV_HELPER = "python3.11 -m venv .venv\nsource .venv/bin/activate"
-PIP_UI = "pip install -r ui/requirements.txt"
+PIP_UI = "pip install -r ui/requirements.txt -r requirements-ml.txt"
 UVICORN_CMD = "uvicorn ui.server:app --host 127.0.0.1 --port 8765"
 APP_URL = "http://127.0.0.1:8765"
 GUIDE_CTAS = ("Open Detection", "Score billing leads", "Export CSV")
+PIP_ML = "pip install -r ui/requirements.txt -r requirements-ml.txt"
 PLAIN_ML_EXTRAS = (
-    "Install requirements-ml.txt to train or score XGBoost models. "
-    "Core listing, scanning, and export still run without those extras."
+    "Install ML extras to score. Copy and run: "
+    + PIP_ML
+    + ". Score and export stay closed until those extras are installed."
 )
 PLAIN_DETECTION_MISSING = (
     "Detection scoring is not available in this clone yet. "
@@ -274,6 +276,7 @@ def home(*, out: Path | None = None) -> dict[str, Any]:
         "available": bool(status.get("available")),
         "lead_count": len(leads),
         "leads": leads,
+        "scored": _detection_leads_stored(out=out),
         "db": False,
         "external": False,
         "display": {
@@ -439,14 +442,22 @@ def detection_status() -> dict[str, Any]:
         if engine
         else PLAIN_DETECTION_MISSING
     )
+    leads = _load_detection_leads()
+    if ml_ready and engine and leads:
+        helper = f"{len(leads)} ranked review leads"
+    stored_profile = ""
+    if leads:
+        stored_profile = str(leads[0].get("profile") or "")
     return {
         "kernel": "ui.kernel.detection_status",
         "ok": True,
         "available": engine,
         "ml_ready": ml_ready,
         "profiles": profiles,
-        "leads": [],
-        "count": 0,
+        "profile": stored_profile,
+        "leads": leads,
+        "count": len(leads),
+        "scored": _detection_leads_stored(),
         "error": None if ml_ready and engine else helper,
         "status": "ready" if ml_ready and engine else RUN_BLOCKED,
         "train_enabled": False,
@@ -470,6 +481,13 @@ def _store_detection_leads(leads: list[dict[str, Any]], *, out: Path | None = No
     with _state_guard(builder_workspace(out)):
         _atomic_write_text(dest, json.dumps({"leads": leads}, indent=2) + "\n")
     return dest
+
+
+def _detection_leads_stored(*, out: Path | None = None) -> bool:
+    dest = builder_workspace(out) / DETECTION_LEADS_JSON
+    if dest.is_symlink() or not dest.is_file():
+        return False
+    return plain_file_inside(dest, (_anchored(dest.parent),))
 
 
 def _load_detection_leads(*, out: Path | None = None) -> list[dict[str, Any]]:
