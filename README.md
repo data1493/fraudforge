@@ -25,7 +25,7 @@ Because billing anomalies often travel in clusters, we also built a GraphSAGE gr
 
 Then came the test that actually settled it: the April 7 future-like evaluation. On that split, the graph signal earned an overlay weight of **0.00**—it didn't improve the score over the simpler model. So we cut it out of detection and kept GraphSAGE strictly as a ring explorer, not a detector.
 
-This public repo ships the working detection code, the synthetic sample, and the GraphSAGE CPU demo so anyone can run the full loop—query, score, surface leads, and retrain. The claims warehouse, trained weights, and H200 run logs stay outside git, with optional pretrained native `.ubj` models posted as GitHub Release assets.
+This repo ships the working detection code, the synthetic sample, and the GraphSAGE CPU demo so anyone can run the full loop—query, score, surface leads, and retrain. The claims warehouse, trained weights, and H200 run logs stay outside git, with optional pretrained native `.ubj` models posted as GitHub Release assets.
 
 ## About
 
