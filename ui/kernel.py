@@ -445,12 +445,16 @@ def detection_status() -> dict[str, Any]:
     leads = _load_detection_leads()
     if ml_ready and engine and leads:
         helper = f"{len(leads)} ranked review leads"
+    stored_profile = ""
+    if leads:
+        stored_profile = str(leads[0].get("profile") or "")
     return {
         "kernel": "ui.kernel.detection_status",
         "ok": True,
         "available": engine,
         "ml_ready": ml_ready,
         "profiles": profiles,
+        "profile": stored_profile,
         "leads": leads,
         "count": len(leads),
         "scored": _detection_leads_stored(),

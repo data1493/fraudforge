@@ -1,4 +1,4 @@
-"""Cold-start UI contract: home, 14 profiles, legend, table, stored leads."""
+"""Cold-start UI contract: home, profile chips, legend, table, stored leads."""
 
 from __future__ import annotations
 
@@ -14,22 +14,22 @@ APP_JS = STATIC / "app.js"
 STYLES = STATIC / "styles.css"
 UI_README = ROOT / "ui" / "README.md"
 BASE = "http://127.0.0.1:8765"
-PROFILE_LABELS = {
-    "aba": "ABA therapy",
-    "ambulance_fraud": "Ambulance",
-    "behavioral": "Behavioral health",
-    "behavioral_mill": "Behavioral health mill",
-    "day_hab": "Day habilitation",
-    "dialysis": "Dialysis",
-    "dme": "Durable medical equipment",
-    "fqhc": "Community health center",
-    "genetic": "Genetic testing",
-    "home_health": "Home health",
-    "hospice": "Hospice",
-    "nemt_transport": "Non-emergency transport",
-    "specialty_drug": "Specialty drugs",
-    "telehealth": "Telehealth",
-}
+PROFILE_LABELS = (
+    ("aba", "ABA therapy"),
+    ("ambulance_fraud", "Ambulance"),
+    ("behavioral", "Behavioral health"),
+    ("behavioral_mill", "Behavioral health, high-volume"),
+    ("fqhc", "Community health centers (FQHC)"),
+    ("day_hab", "Day habilitation"),
+    ("dialysis", "Dialysis"),
+    ("genetic", "Genetic testing"),
+    ("home_health", "Home health"),
+    ("hospice", "Hospice"),
+    ("dme", "Medical equipment (DME)"),
+    ("nemt_transport", "Non-emergency transport"),
+    ("specialty_drug", "Specialty drugs"),
+    ("telehealth", "Telehealth"),
+)
 PIP_LINE = "pip install -r ui/requirements.txt -r requirements-ml.txt"
 DISCLAIMER = (
     "Results are leads for review, not findings of fraud. "
@@ -61,10 +61,13 @@ def _client():
 
 def test_home_is_post_launch_landing() -> None:
     html = _html()
-    assert "The local app is running" in html
+    assert "Find billing patterns worth a closer look" in html
+    assert "Start in Detection" in html
     assert "Clone the repo" not in html
     assert DISCLAIMER in html
     assert "Export CSV or JSON" in html
+    assert 'id="home-status"' in html
+    assert "View last results" in html
     client = _client()
     landing = client.get("/api/home")
     assert landing.status_code == 200
@@ -73,36 +76,51 @@ def test_home_is_post_launch_landing() -> None:
 
 def test_fourteen_profile_selector_has_display_labels() -> None:
     html = _html()
-    assert 'id="profile-select"' in html
-    for value, label in PROFILE_LABELS.items():
+    assert 'id="profile-grid"' in html
+    assert "<select" not in html
+    assert 'name="profile"' in html
+    radios = re.findall(r'<input type="radio" name="profile" value="([^"]+)"', html)
+    assert radios == [value for value, _ in PROFILE_LABELS]
+    for value, label in PROFILE_LABELS:
         assert f'value="{value}"' in html
         assert f">{label}<" in html
-    options = re.findall(r'<option value="([^"]+)"', html)
-    assert options == list(PROFILE_LABELS)
+    assert 'value="hospice" checked' in html
+    assert 'id="score-btn"' in html
+    assert "Score hospice leads" in html
 
 
 def test_score_legend_and_ranked_table_markup() -> None:
     html = _html()
     assert 'id="score-legend"' in html
-    assert "review rank" in html
+    assert "How to read scores" in html
+    assert "not a percentage or probability" in html
     assert 'id="leads-table"' in html
-    for column in ("Rank", "NPI", "Score", "Profile", "Kind", "Label"):
+    for column in ("Rank", "Provider NPI", "Score", "Relative", "Profile", "Note"):
         assert column in html
+    assert ">Kind<" not in html
     assert 'id="raw-json"' in html
+    assert "Show raw response (JSON)" in html
     assert 'id="export-confirm"' in html
+    assert 'role="status"' in html
     assert 'id="zero-lead"' in html
     assert 'id="ml-blocked"' in html
     assert PIP_LINE in html
+    assert "pip install -r requirements-ml.txt" in html
     assert 'data-copy="ml-install"' in html
     assert 'data-show-all="leads"' in html
     assert 'data-sort="score"' in html
+    assert 'data-sort="npi"' in html
+    assert "Score billing-code rows · Export ranked review leads (CSV or JSON)" in html
 
 
 def test_score_post_sends_profile_and_synthetic_only() -> None:
     js = _js()
-    assert 'JSON.stringify({ profile: selectedProfile(), synthetic: true })' in js
+    assert "JSON.stringify({ profile: selectedProfile(), synthetic: true })" in js
     score_call = js[js.index("/api/detection/score") : js.index("/api/detection/score") + 280]
     assert "kind" not in score_call
+    assert "loadHome()" in js
+    home_fn = js[js.index("async function loadHome") : js.index("async function loadDetectStatus")]
+    assert "renderLeads" not in home_fn
 
 
 def test_csp_forbids_inline_handlers_and_styles() -> None:
@@ -114,10 +132,12 @@ def test_csp_forbids_inline_handlers_and_styles() -> None:
     assert "element.style" not in js
     assert ".style." not in js
     assert "<progress" in html
-    assert "style-src 'self'" in (
-        __import__("ui.server", fromlist=["CSP"]).CSP
-    )
+    assert "style-src 'self'" in __import__("ui.server", fromlist=["CSP"]).CSP
     assert "unsafe-inline" not in css
+    assert ":focus-visible" in css
+    assert "prefers-reduced-motion" in css
+    assert "button:disabled" in css
+    assert ".btn.dead" not in css
 
 
 def test_readme_install_includes_ml_extras() -> None:

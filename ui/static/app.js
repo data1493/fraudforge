@@ -2,16 +2,21 @@
 (function () {
   const panels = document.querySelectorAll("[data-panel]");
   const tabs = document.querySelectorAll("[data-tab]");
-  const PIP_LINE = "pip install -r ui/requirements.txt -r requirements-ml.txt";
+  const COPY = {
+    "setup-install": "pip install -r ui/requirements.txt -r requirements-ml.txt",
+    "setup-restart": "uvicorn ui.server:app --host 127.0.0.1 --port 8765",
+    "ml-install": "pip install -r requirements-ml.txt",
+    "ml-restart": "uvicorn ui.server:app --host 127.0.0.1 --port 8765",
+  };
   const PROFILE_LABELS = {
     aba: "ABA therapy",
     ambulance_fraud: "Ambulance",
     behavioral: "Behavioral health",
-    behavioral_mill: "Behavioral health mill",
+    behavioral_mill: "Behavioral health, high-volume",
     day_hab: "Day habilitation",
     dialysis: "Dialysis",
-    dme: "Durable medical equipment",
-    fqhc: "Community health center",
+    dme: "Medical equipment (DME)",
+    fqhc: "Community health centers (FQHC)",
     genetic: "Genetic testing",
     home_health: "Home health",
     hospice: "Hospice",
@@ -21,10 +26,13 @@
   };
 
   let storedLeads = [];
-  let sortKey = "rank";
-  let sortDir = 1;
-  let showAllLeads = true;
-  let lastMlReady = true;
+  let storedProfile = "";
+  let storedScored = false;
+  let sortKey = "score";
+  let sortDir = -1;
+  let showAllLeads = false;
+  let mlReady = true;
+  let busy = false;
 
   function show(name) {
     tabs.forEach((tab) => tab.classList.toggle("is-on", tab.dataset.tab === name));
@@ -53,12 +61,40 @@
     pre.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
   }
 
-  function setBusy(busy) {
-    document.querySelectorAll("[data-action]").forEach((btn) => {
-      btn.disabled = busy;
+  function selectedProfile() {
+    const picked = document.querySelector('input[name="profile"]:checked');
+    const value = picked && picked.value ? picked.value : "hospice";
+    return PROFILE_LABELS[value] ? value : "hospice";
+  }
+
+  function profileLabel(name) {
+    return PROFILE_LABELS[name] || name || "Hospice";
+  }
+
+  function scoreButtonLabel() {
+    return "Score " + profileLabel(selectedProfile()).toLowerCase() + " leads";
+  }
+
+  function refreshScoreButton() {
+    const btn = document.getElementById("score-btn");
+    if (btn) btn.textContent = scoreButtonLabel();
+  }
+
+  function syncActionState() {
+    const hasLeads = storedLeads.length > 0;
+    document.querySelectorAll("[data-action='detect-score']").forEach((btn) => {
+      btn.disabled = busy || !mlReady;
+    });
+    document.querySelectorAll("[data-action='export-csv'], [data-action='export-json']").forEach((btn) => {
+      btn.disabled = busy || !mlReady || !hasLeads;
     });
     const progress = document.getElementById("score-progress");
     if (progress) progress.hidden = !busy;
+  }
+
+  function setBusy(next) {
+    busy = next;
+    syncActionState();
   }
 
   function chromeStatus(state) {
@@ -116,18 +152,11 @@
       .replace(/'/g, "&#39;");
   }
 
-  function selectedProfile() {
-    const sel = document.getElementById("profile-select");
-    const value = sel && sel.value ? sel.value : "hospice";
-    return PROFILE_LABELS[value] ? value : "hospice";
-  }
-
   function setMlBlocked(blocked) {
-    lastMlReady = !blocked;
+    mlReady = !blocked;
     const detectCard = document.getElementById("ml-blocked");
-    const homeCard = document.getElementById("ml-home");
     if (detectCard) detectCard.hidden = !blocked;
-    if (homeCard) homeCard.hidden = !blocked;
+    syncActionState();
   }
 
   function setExportConfirm(text) {
@@ -142,45 +171,112 @@
     el.textContent = text;
   }
 
+  function setBannerLeads(count) {
+    const bannerLeads = document.getElementById("banner-leads");
+    const homeLeads = document.getElementById("home-leads");
+    const last = document.getElementById("view-last-results");
+    if (homeLeads) homeLeads.textContent = count ? String(count) : "—";
+    if (bannerLeads) bannerLeads.textContent = count ? count + " ranked leads" : "No leads yet";
+    if (last) last.hidden = !count;
+  }
+
+  function updateMismatch() {
+    const note = document.getElementById("profile-mismatch");
+    if (!note) return;
+    if (storedLeads.length && storedProfile && storedProfile !== selectedProfile()) {
+      note.hidden = false;
+      note.textContent =
+        "These results are from " +
+        profileLabel(storedProfile) +
+        ". Score again to rank " +
+        profileLabel(selectedProfile()) +
+        ".";
+      return;
+    }
+    note.hidden = true;
+    note.textContent = "";
+  }
+
   function compareLead(a, b) {
     const left = a && a[sortKey];
     const right = b && b[sortKey];
-    if (sortKey === "rank" || sortKey === "score") {
-      return (Number(left) - Number(right)) * sortDir;
-    }
-    return String(left == null ? "" : left).localeCompare(String(right == null ? "" : right)) * sortDir;
+    if (sortKey === "score") return (Number(left) - Number(right)) * sortDir;
+    return String(left == null ? "" : left).localeCompare(String(right == null ? "" : right), undefined, {
+      numeric: true,
+    }) * sortDir;
+  }
+
+  function setAriaSort() {
+    document.querySelectorAll("#leads-table th[aria-sort]").forEach((th) => {
+      const btn = th.querySelector("[data-sort]");
+      if (!btn) return;
+      if (btn.dataset.sort !== sortKey) {
+        th.setAttribute("aria-sort", "none");
+        return;
+      }
+      th.setAttribute("aria-sort", sortDir < 0 ? "descending" : "ascending");
+    });
   }
 
   function fillLeadTable(leads) {
     const tbody = document.getElementById("leads-tbody");
     const wrap = document.getElementById("leads-wrap");
     const countLine = document.getElementById("lead-count-line");
+    const showAll = document.getElementById("show-all-leads");
+    const profileLine = document.getElementById("results-profile");
     if (!tbody || !wrap) return;
     tbody.innerHTML = "";
     const rows = leads.slice().sort(compareLead);
-    rows.forEach((row) => {
+    const top = rows.reduce((max, row) => Math.max(max, Number(row.score) || 0), 0);
+    const page = !showAllLeads && rows.length > 100 ? rows.slice(0, 50) : rows;
+    page.forEach((row) => {
       const tr = document.createElement("tr");
-      ["rank", "npi", "score", "profile", "kind", "label"].forEach((key) => {
-        const td = document.createElement("td");
-        td.textContent = row[key] == null ? "" : String(row[key]);
-        tr.appendChild(td);
-      });
+      const rank = document.createElement("td");
+      rank.textContent = row.rank == null ? "" : String(row.rank);
+      const npi = document.createElement("td");
+      npi.className = "npi";
+      npi.textContent = row.npi == null ? "" : String(row.npi);
+      const score = document.createElement("td");
+      const numeric = Number(row.score);
+      score.textContent = Number.isFinite(numeric) ? numeric.toFixed(2) : "";
+      if (Number.isFinite(numeric)) score.title = numeric.toFixed(4);
+      const relative = document.createElement("td");
+      const bar = document.createElement("progress");
+      bar.className = "score-bar";
+      bar.max = 100;
+      bar.value = top > 0 && Number.isFinite(numeric) ? Math.round((numeric / top) * 100) : 0;
+      relative.appendChild(bar);
+      const profile = document.createElement("td");
+      profile.className = "col-profile";
+      profile.textContent = profileLabel(row.profile);
+      const note = document.createElement("td");
+      note.className = "col-note";
+      note.textContent = "review lead";
+      tr.appendChild(rank);
+      tr.appendChild(npi);
+      tr.appendChild(score);
+      tr.appendChild(relative);
+      tr.appendChild(profile);
+      tr.appendChild(note);
       tbody.appendChild(tr);
     });
     wrap.hidden = rows.length === 0;
-    wrap.classList.toggle("is-compact", !showAllLeads && rows.length > 12);
+    if (showAll) showAll.hidden = !(rows.length > 100 && !showAllLeads);
     if (countLine) {
-      countLine.textContent = rows.length
-        ? rows.length + " ranked review leads"
-        : "Ranked review leads";
+      countLine.textContent = rows.length ? rows.length + " ranked review leads" : "Ranked review leads";
     }
+    if (profileLine) {
+      const label = profileLabel(storedProfile || (rows[0] && rows[0].profile) || selectedProfile());
+      profileLine.hidden = rows.length === 0;
+      profileLine.textContent = "Profile: " + label;
+    }
+    setAriaSort();
+    updateMismatch();
   }
 
   function renderLeads(data, state) {
     const helpEl = document.getElementById("detect-help");
     const body = document.getElementById("detect-body");
-    const homeLeads = document.getElementById("home-leads");
-    const bannerLeads = document.getElementById("banner-leads");
     const zeroEl = document.getElementById("zero-lead");
     if (state === "running") {
       if (helpEl) {
@@ -198,18 +294,16 @@
     }
     const leads = (data && data.leads) || [];
     storedLeads = leads.slice();
+    storedScored = Boolean(data && data.scored);
+    storedProfile = (data && data.profile) || (leads[0] && leads[0].profile) || storedProfile;
     const helper =
       (data && data.display && data.display.helper) ||
       (data && data.error) ||
-      "No ranked leads yet — score synthetic rows first";
-    if (homeLeads) homeLeads.textContent = leads.length ? String(leads.length) : "—";
-    if (bannerLeads) {
-      bannerLeads.textContent = leads.length
-        ? leads.length + " ranked leads"
-        : "No ranked leads yet";
-    }
+      "No leads yet — score synthetic rows first";
+    setBannerLeads(leads.length);
     const scoredEmpty = Boolean(data && data.scored && !leads.length && data.ml_ready !== false);
     if (zeroEl) zeroEl.hidden = !scoredEmpty;
+    syncActionState();
     if (!leads.length) {
       if (helpEl) {
         helpEl.hidden = false;
@@ -223,6 +317,7 @@
       if (wrapEmpty) wrapEmpty.hidden = true;
       const tbody = document.getElementById("leads-tbody");
       if (tbody) tbody.innerHTML = "";
+      updateMismatch();
       return;
     }
     if (helpEl) {
@@ -264,14 +359,17 @@
         bannerOnline.textContent = status;
         bannerOnline.className = "chip " + (data.ok ? "online" : "offline");
       }
-      const scoring = data.ml_ready ? "Ready" : "Needs ML extras";
+      const scoring = data.ml_ready ? "Scoring ready" : "Scoring not installed";
       if (ml) {
         ml.textContent = scoring;
-        ml.className = "stat-value " + (data.ml_ready ? "cyan" : "mute");
+        ml.className = "stat-value " + (data.ml_ready ? "cyan" : "amber");
       }
-      if (bannerMl) bannerMl.textContent = scoring;
+      if (bannerMl) {
+        bannerMl.textContent = scoring;
+        bannerMl.className = "chip " + (data.ml_ready ? "mute" : "amber");
+      }
       setMlBlocked(!data.ml_ready);
-      if (data.leads) renderLeads(data);
+      setBannerLeads((data.leads || []).length);
     } catch (err) {
       if (online) {
         online.textContent = "Offline";
@@ -288,16 +386,26 @@
     try {
       const data = await api("/api/detection");
       renderLeads(data);
-      setChips("detect-score", data && data.ml_ready ? (data.leads && data.leads.length ? "done" : "ready") : "blocked");
+      setChips(
+        "detect-score",
+        data && data.ml_ready ? (data.leads && data.leads.length ? "done" : "ready") : "blocked"
+      );
       setMlBlocked(!(data && data.ml_ready));
       const helpEl = document.getElementById("detect-help");
-      if (helpEl && data && data.display && data.display.helper && !(data.leads || []).length) {
+      if (helpEl && !(data.leads || []).length) {
         helpEl.hidden = false;
-        helpEl.textContent = data.display.helper;
+        if (data && data.ml_ready) {
+          helpEl.textContent = data.scored
+            ? "This profile returned 0 ranked leads."
+            : "No leads yet — score synthetic rows first";
+        } else if (data && data.display && data.display.helper) {
+          helpEl.textContent = data.display.helper;
+        }
       }
     } catch (err) {
       renderLeads({
-        leads: [],
+        leads: storedLeads,
+        scored: storedScored,
         error: failText(err),
         display: { helper: failText(err) },
       });
@@ -306,6 +414,7 @@
   }
 
   async function runDetectScore() {
+    if (!mlReady) return;
     setBusy(true);
     setChips("detect-score", STATUS.running);
     setExportConfirm("");
@@ -334,8 +443,9 @@
       setChips("detect-score", STATUS.blocked);
       renderLeads({
         ok: false,
-        scored: false,
-        leads: [],
+        scored: storedScored,
+        leads: storedLeads,
+        profile: storedProfile,
         error: failText(err),
         display: { helper: failText(err) },
       });
@@ -358,6 +468,7 @@
   }
 
   async function runDetectExport(fmt) {
+    if (!mlReady || !storedLeads.length) return;
     setBusy(true);
     setChips("detect-score", STATUS.running);
     try {
@@ -367,10 +478,12 @@
       });
       const status = data && data.ok ? STATUS.done : STATUS.blocked;
       setChips("detect-score", status);
+      const leads = data && data.ok && data.leads && data.leads.length ? data.leads : storedLeads;
       renderLeads({
-        leads: (data && data.leads) || storedLeads,
-        scored: Boolean((data && data.leads && data.leads.length) || storedLeads.length),
-        error: data && data.error,
+        leads: leads,
+        scored: storedScored || Boolean(leads.length),
+        profile: storedProfile,
+        ml_ready: mlReady,
         display: (data && data.display) || {},
       });
       dump({ format: data.format, filename: data.filename, count: data.count, ok: data.ok, error: data.error });
@@ -378,23 +491,16 @@
         const mime = fmt === "json" ? "application/json" : "text/csv";
         const filename = data.filename || ("detection-leads." + fmt);
         downloadBody(filename, data.body, mime);
-        setExportConfirm(
-          "Exported " +
-            String(data.count || 0) +
-            " ranked review leads as " +
-            String(fmt).toUpperCase() +
-            " (" +
-            filename +
-            ")."
-        );
-      } else {
-        setExportConfirm("");
+        setExportConfirm("Downloaded " + filename + " · " + String(data.count || leads.length) + " leads");
       }
       loadHome();
     } catch (err) {
       setChips("detect-score", STATUS.blocked);
       renderLeads({
         leads: storedLeads,
+        scored: storedScored,
+        profile: storedProfile,
+        ml_ready: mlReady,
         error: failText(err),
         display: { helper: failText(err) },
       });
@@ -404,12 +510,20 @@
     }
   }
 
-  function copyInstall() {
-    const text = PIP_LINE;
+  function copyText(key) {
+    const text = COPY[key];
+    if (!text) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
   }
+
+  document.querySelectorAll('input[name="profile"]').forEach((input) => {
+    input.addEventListener("change", () => {
+      refreshScoreButton();
+      updateMismatch();
+    });
+  });
 
   document.body.addEventListener("click", (event) => {
     const jump = event.target.closest("[data-jump]");
@@ -419,7 +533,7 @@
     }
     const copyBtn = event.target.closest("[data-copy]");
     if (copyBtn) {
-      copyInstall();
+      copyText(copyBtn.dataset.copy);
       return;
     }
     const sortBtn = event.target.closest("[data-sort]");
@@ -428,7 +542,7 @@
       if (sortKey === key) sortDir = -sortDir;
       else {
         sortKey = key;
-        sortDir = 1;
+        sortDir = key === "score" ? -1 : 1;
       }
       fillLeadTable(storedLeads);
       return;
@@ -437,12 +551,10 @@
     if (showAll) {
       showAllLeads = true;
       fillLeadTable(storedLeads);
-      const raw = document.getElementById("raw-json");
-      if (raw && showAll.dataset.showAll === "json") raw.open = true;
       return;
     }
     const btn = event.target.closest("[data-action]");
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const action = btn.dataset.action;
     const run = {
       "detect-score": runDetectScore,
@@ -460,6 +572,8 @@
     })
     .catch(() => {});
 
+  refreshScoreButton();
+  syncActionState();
   loadHome();
   loadDetectStatus();
   api("/api/guide").catch(() => {});
