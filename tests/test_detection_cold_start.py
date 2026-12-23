@@ -413,6 +413,40 @@ def test_enforcement_status_stays_out_of_feature_lists() -> None:
     assert "enforcement_status" not in buildable_feature_names()
 
 
+@pytest.mark.parametrize("live", (True, False))
+def test_tiny_public_extract_train_exits_without_traceback(
+    tmp_path: Path, live: bool
+) -> None:
+    pytest.importorskip("xgboost")
+    csv_path = _write_hhs_csv(
+        tmp_path / ("tiny-live.csv" if live else "tiny-legacy.csv"),
+        live=live,
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "detection.train",
+            "--model",
+            "general",
+            "--claims",
+            str(csv_path),
+            "--out",
+            str(tmp_path / "models"),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr
+    assert "Traceback" not in result.stdout
+    assert result.stderr.strip() == (
+        "Training needs both classes; got positive=0, negative=2"
+    )
+
+
 def test_cli_lists_fourteen_profiles() -> None:
     result = _cli(["list", "--json"])
     assert result.returncode == 0, result.stderr
