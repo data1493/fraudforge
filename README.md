@@ -25,7 +25,7 @@ Because billing anomalies often travel in clusters, we also built a GraphSAGE gr
 
 Then came the test that actually settled it: the April 7 future-like evaluation. On that split, the graph signal earned an overlay weight of **0.00**—it didn't improve the score over the simpler model. So we cut it out of detection and kept GraphSAGE strictly as a ring explorer, not a detector.
 
-This public repo ships the working detection code, the synthetic sample, and the GraphSAGE CPU demo so anyone can run the full loop—query, score, surface leads, and retrain. The claims warehouse, trained weights, and H200 run logs stay outside git, with optional pretrained native `.ubj` models posted as GitHub Release assets.
+This repo ships the working detection code, the synthetic sample, and the GraphSAGE CPU demo so anyone can run the full loop—query, score, surface leads, and retrain. The claims warehouse, trained weights, and H200 run logs stay outside git, with optional pretrained native `.ubj` models posted as GitHub Release assets.
 
 ## About
 
@@ -106,7 +106,7 @@ pip install -r ui/requirements.txt -r requirements-ml.txt
 uvicorn ui.server:app --host 127.0.0.1 --port 8765
 ```
 
-Open http://127.0.0.1:8765. Browser-safety notes and the same launch commands are in [ui/README.md](ui/README.md). Score billing leads, then export ranked review leads as CSV or JSON.
+Open http://127.0.0.1:8765. If port 8765 is already in use, start uvicorn on another free port and open that address. Browser-safety notes and the same launch commands are in [ui/README.md](ui/README.md). Score billing leads, then export ranked review leads as CSV or JSON.
 
 Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
 
@@ -117,7 +117,9 @@ python -m detection.cli score --kind general --model data/models/medicaid_v29.ub
 python -m detection.cli score --kind hospice --model data/models/hospice_v29_clean.ubj --synthetic
 ```
 
-To train or score against real public downloads instead of the synthetic sample, see [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md). Keep claims, registries, and weights outside git.
+The loader looks for an optional sidecar named `{stem}.meta.json` beside the model, for example `data/models/medicaid_v29.meta.json` next to `medicaid_v29.ubj`. Scoring also works with no sidecar. A file named `medicaid_v29_meta.json` is not the sidecar path this tree reads.
+
+To train or score against real public downloads instead of the synthetic sample, follow the download, unzip, `--input` score, and export recipe in [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md). Keep claims, registries, and weights outside git.
 
 The GraphSAGE reference and H200 kit live under [`gnn/`](gnn/README.md). Start with the CPU demo:
 
@@ -148,7 +150,7 @@ python -m detection.cli export --format csv --synthetic --out data/leads.csv
 | `score` | Score rows with a native model and rank leads |
 | `export` | Write ranked leads as CSV or JSON |
 
-Pass `--synthetic` to use `detection.synthetic_sample`, or `--input` to point at your own CSV/JSON of claim or scored rows. Both `scan` and `score` accept `--out` with `--format csv` or `--format json`.
+Pass `--synthetic` to use `detection.synthetic_sample`, or `--input` to point at your own CSV/JSON of claim or scored rows. Live HHS files use `TOTAL_PATIENTS` and `TOTAL_CLAIM_LINES`; `--input` also accepts the legacy count headers and the normalized names. Both `scan` and `score` accept `--out` with `--format csv` or `--format json`. `export --input` expects scored lead rows, such as the JSON written by `score --out`. Public-file commands are in [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md).
 
 The modules under [`detection/`](detection/) handle loading claims, computing robust z-score signals, building leak-safe training features (`enforcement_status` stays out of the feature list), training, and scoring. Outputs are scored CSV tables and a JSON summary.
 
@@ -161,14 +163,14 @@ The modules under [`detection/`](detection/) handle loading claims, computing ro
 - **profile** — one of the 14 billing-code YAML files under `config/fraud_types/`. A scan keeps rows whose HCPCS or revenue codes match that profile.
 - **lead** — a ranked pattern worth a person's attention. A lead is not an accusation and not a finding. Export labels each row `review lead`.
 - **fixture / synthetic sample** — made-up billing rows generated in memory so scan, train, score, and export run without real data.
-- **native model** — an XGBoost `.ubj` or `.json` file plus a JSON metadata sidecar. `.pkl` files are refused.
+- **native model** — an XGBoost `.ubj` or `.json` file. The loader reads an optional sidecar named `{stem}.meta.json` in the same folder, such as `general.meta.json` next to `general.json`. A missing sidecar is allowed. `.pkl` files are refused.
 - **external data** — anything outside this git tree, such as claim databases, government extracts, and model weights. The docs and tests use the stand-in path `/path/to/external-data` to mean "a location outside this clone." Keep real data outside the repository and never commit it.
 
 ## Where to read next
 
 | Path | What it covers |
 |---|---|
-| [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md) | Official public HHS, CMS, LEIE, and NPPES downloads, plus train commands and GitHub Release model files |
+| [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md) | Official public HHS, CMS, LEIE, and NPPES downloads, unzip steps, `--input` score and export commands, sidecar names, and GitHub Release model files |
 | [ui/README.md](ui/README.md) | Local Web UI: install, launch, and browser-safety notes |
 | [requirements.txt](requirements.txt) | Core install, including PyYAML for `list`, `scan`, and `export` |
 | [requirements-ml.txt](requirements-ml.txt) | XGBoost, pandas, and related detection extras |

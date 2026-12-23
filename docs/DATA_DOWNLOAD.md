@@ -4,6 +4,8 @@ The detection engine trains and scores from **official public files**. Download 
 
 Keep downloads in a local folder that git ignores (for example `data/raw/`). Do not commit the files.
 
+`detection.fraud_scanner.load_claims`, `python -m detection.train --claims`, and `python -m detection.cli ... --input` read CSV (the CLI also reads JSON). They do not open ZIP, Parquet, DuckDB, or Vortex files. Unzip archives first, then point the commands at the CSV.
+
 ## Medicaid provider spending (HHS / CMS T-MSIS)
 
 HHS publishes monthly Medicaid provider spending by billing NPI, servicing NPI, HCPCS code, and month.
@@ -11,6 +13,19 @@ HHS publishes monthly Medicaid provider spending by billing NPI, servicing NPI, 
 - Dataset page: [Medicaid Provider Spending by HCPCS](https://opendata.hhs.gov/datasets/medicaid-provider-spending/)
 - Publisher: U.S. Department of Health and Human Services, HHS Open Data
 - Underlying source: CMS T-MSIS (fee-for-service, managed care, and CHIP)
+
+Download one of these two files from that page. The live CSV is about 11.6 GB (`medicaid-provider-spending.csv`, 11,550,141,995 bytes). The ZIP of that same CSV is about 3.8 GB (`medicaid-provider-spending.csv.zip`, 3,761,921,469 bytes). Prefer the ZIP if you want the smaller download, then unzip it. Place the CSV at `data/raw/medicaid-provider-spending.csv`. That is the path the public-file train example uses.
+
+```bash
+mkdir -p data/raw
+# After you download medicaid-provider-spending.csv.zip into data/raw/:
+unzip data/raw/medicaid-provider-spending.csv.zip -d data/raw
+# The archive contains medicaid-provider-spending.csv.
+# If you downloaded the CSV instead, save or move it to:
+# data/raw/medicaid-provider-spending.csv
+```
+
+The same page also lists Parquet, DuckDB, and Vortex artifacts. This tree does not read those formats.
 
 Expected columns on the live HHS file:
 
@@ -62,8 +77,19 @@ The detection trainer uses the `NPI` column as a public gold-label source when y
 CMS publishes the full NPI registry as a monthly downloadable file.
 
 - [NPI Files](https://download.cms.gov/nppes/NPI_Files.html)
-- Use the Monthly NPPES Downloadable File Version 2
+- Use the Monthly NPPES Downloadable File Version 2. The current ZIP is about 1.08 GB (the December 2026 file is listed as 1,084.84 MB).
 - Read `NPI` and `Healthcare Provider Taxonomy Code_1` (or the primary taxonomy switch columns) to attach specialty
+
+The trainer does not hardcode an NPPES filename. `python -m detection.train --nppes` and `detection.fraud_scanner.load_nppes_specialty` open the CSV path you pass. The public-file example below uses `data/raw/npidata_pfile.csv`. The Monthly V.2 ZIP does not ship a file with that exact name. It ships a dated main table such as `npidata_pfile_20050523-20261213.csv`, plus a matching `*_fileheader.csv`. Unzip the archive, then copy the main `npidata_pfile_*.csv` (not the fileheader) to `data/raw/npidata_pfile.csv`.
+
+```bash
+mkdir -p data/raw
+# After you download the Monthly V.2 ZIP into data/raw/, unzip it.
+# The ZIP name includes the month, for example:
+unzip data/raw/NPPES_Data_Dissemination_December_2026_V2.zip -d data/raw/nppes
+# Copy the main dissemination CSV. The dated name changes each month.
+cp data/raw/nppes/npidata_pfile_20050523-20261213.csv data/raw/npidata_pfile.csv
+```
 
 Hospice organizations typically carry taxonomy `251G00000X`. The trainer uses that code, plus billing of `0650` / `0659`, to select the Hospice model universe.
 
@@ -86,6 +112,8 @@ python -m detection.cli score --kind general --model data/models/medicaid_v29.ub
 python -m detection.cli score --kind hospice --model data/models/hospice_v29_clean.ubj --synthetic
 ```
 
+`detection.ml_classifier.load_model` looks for an optional sidecar at `{stem}.meta.json` beside the model file. For the release models that means `data/models/medicaid_v29.meta.json` and `data/models/hospice_v29_clean.meta.json`. Local `python -m detection.cli train --out data/models/general.json` writes `data/models/general.meta.json`. `python -m detection.train` writes the same `{stem}.meta.json` pattern next to the timestamped model. Scoring works with no sidecar: the loader then uses the booster feature names. A sidecar named with an underscore, such as `medicaid_v29_meta.json`, is not the path this loader opens.
+
 You can also train locally with `python -m detection.train`.
 
 Train locally after you download the public files, or train on the synthetic sample:
@@ -105,6 +133,17 @@ python -m detection.train --model general \
   --leie data/raw/UPDATED.csv \
   --out data/models
 ```
+
+Score and export a public HHS CSV with `--input`. The live file headers include `TOTAL_PATIENTS` and `TOTAL_CLAIM_LINES`. `--input` also accepts the legacy names `TOTAL_UNIQUE_BENEFICIARIES` and `TOTAL_CLAIMS`, and the normalized names `npi`, `hcpcs_code`, `claim_month`, `benes`, `claims`, and `paid`. Point `--input` at the unzipped CSV, not the ZIP.
+
+```bash
+python -m detection.cli score --kind general --model data/models/medicaid_v29.ubj \
+  --input data/raw/medicaid-provider-spending.csv \
+  --out data/leads.json --format json
+python -m detection.cli export --format csv --input data/leads.json --out data/leads.csv
+```
+
+`score --input` reads the public claim rows. `export --input` expects the scored lead JSON or CSV from that score step, not the raw HHS file. You can also write the spreadsheet in the score command with `--out data/leads.csv --format csv`. Hospice scoring uses `--kind hospice --model data/models/hospice_v29_clean.ubj` with the same `--input` path. A smaller CSV extract with the same live headers works with these commands. The national file is large; keep it under git-ignored `data/raw/`.
 
 See [requirements.txt](../requirements.txt) for the core install (PyYAML) and [requirements-ml.txt](../requirements-ml.txt) for the detection extras. The review UI keeps its own requirements in [ui/requirements.txt](../ui/requirements.txt).
 
