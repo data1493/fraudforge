@@ -106,7 +106,7 @@ pip install -r ui/requirements.txt -r requirements-ml.txt
 uvicorn ui.server:app --host 127.0.0.1 --port 8765
 ```
 
-Open http://127.0.0.1:8765. Browser-safety notes and the same launch commands are in [ui/README.md](ui/README.md). Score billing leads, then export ranked review leads as CSV or JSON.
+Open http://127.0.0.1:8765. If port 8765 is already in use, start uvicorn on another free port and open that address. Browser-safety notes and the same launch commands are in [ui/README.md](ui/README.md). Score billing leads, then export ranked review leads as CSV or JSON.
 
 Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
 
