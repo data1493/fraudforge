@@ -17,6 +17,6 @@ Counsel-oriented packages scored with Strength v1. The clerk builds with the pac
 | [builder_out/](builder_out/) | Runtime workspace. Not the live inbox. |
 | [demo/](demo/) | Redacted JSON and one review-class rebuild |
 
-Retrain lives in [`retrain/`](../retrain/README.md). The app in [`ui/`](../ui/README.md) imports this package builder. It does not reimplement the loop.
+Retrain lives in [`retrain/`](../retrain/README.md). The app in [`ui/`](../ui/README.md) scores billing-code rows and exports ranked review leads as CSV or JSON. It does not import this package builder.
 
 Lawyer contact, live-engine scores, and a theme render are out of scope. A pretty render adds 0 points. No counsel send.

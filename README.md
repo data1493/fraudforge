@@ -19,7 +19,7 @@ Results are leads for review, not findings of fraud. Never report anyone based o
 
 FraudForge started in February 2026 with public HHS/CMS data: **129,311,270** Medicaid claims rows and **9,016,784** NPPES provider registry records. At that scale, the first real engineering job was plumbing—scanning in chunks so the pipeline could work through the whole extract without choking memory.
 
-From there came the models. XGBoost ran through **v28** of iteration before General Medicaid **v29** (`medicaid_v29.ubj`) hit **0.9363** frozen-eval AUC (21 features, 400 trees). When we audited the Hospice model for target leakage in PR #52, we stripped `enforcement_status` out of the feature list and retrained cleanly: `hospice_v29_clean.ubj` reached **0.7868** 5-fold CV AUC (40 features, 1,200 trees).
+From there came the models. XGBoost ran through **v28** of iteration before General Medicaid **v29** (`medicaid_v29.ubj`) hit **0.9363** frozen-eval AUC (21 features, 400 trees). When we audited the Hospice model for target leakage in an earlier target-leakage audit, we stripped `enforcement_status` out of the feature list and retrained cleanly: `hospice_v29_clean.ubj` reached **0.7868** 5-fold CV AUC (40 features, 1,200 trees).
 
 Because billing anomalies often travel in clusters, we also built a GraphSAGE graph neural network across **617,520** providers and **15,555,092** links on rented RunPod H200 GPUs. The national run took about 2h50m on a single H200.
 
@@ -39,7 +39,15 @@ Results are leads for review, not findings of fraud. Never report anyone based o
 
 - **Python 3.11.** CI tests on 3.11. Check yours with `python3.11 --version` (Windows: `py -3.11 --version`). To install it:
   - macOS: `brew install python@3.11`, or the installer from [python.org](https://www.python.org/downloads/).
-  - Ubuntu/Debian: `sudo apt install python3.11 python3.11-venv` (older releases need the deadsnakes PPA).
+  - Ubuntu 24.04: the default apt archive has no `python3.11`. Add the [deadsnakes PPA](https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa), or use the installer from [python.org](https://www.python.org/downloads/):
+    ```bash
+    sudo apt update
+    sudo apt install -y software-properties-common
+    sudo add-apt-repository ppa:deadsnakes/ppa
+    sudo apt update
+    sudo apt install -y python3.11 python3.11-venv
+    ```
+  - Other Ubuntu/Debian releases that still package 3.11: `sudo apt install python3.11 python3.11-venv`.
   - Windows: `winget install Python.Python.3.11`, or the python.org installer.
 - **git**, to clone the repository.
 - Optional, for contributors: **Node.js** (any current LTS) for `node --check ui/static/app.js`.
@@ -53,7 +61,7 @@ git clone https://github.com/data1493/fraudforge.git
 cd fraudforge
 python3.11 -m venv .venv
 source .venv/bin/activate        # macOS / Linux
-pip install -r requirements-ml.txt -r requirements-dev.txt
+pip install -r requirements.txt -r requirements-ml.txt -r ui/requirements.txt -r requirements-dev.txt
 pytest
 python -m detection.cli list
 python -m detection.cli scan --profile dme --kind general --synthetic
@@ -83,7 +91,24 @@ python -m detection.train --model general --synthetic --out data/models
 python -m detection.train --model hospice --synthetic --out data/models --format ubj
 ```
 
-Only native XGBoost formats (`.ubj` or `.json`) are supported—the loader refuses `.pkl` files and never unpickles anything. Listing, scanning, and CSV/JSON export work without the ML extras; training and scoring require [requirements-ml.txt](requirements-ml.txt). The standalone training entrypoint is `python -m detection.train`.
+Only native XGBoost formats (`.ubj` or `.json`) are supported—the loader refuses `.pkl` files and never unpickles anything. Listing, scanning, and CSV/JSON export need [requirements.txt](requirements.txt) (PyYAML) and work without the ML extras; training and scoring require [requirements-ml.txt](requirements-ml.txt). `pytest` also needs [ui/requirements.txt](ui/requirements.txt) and [requirements-dev.txt](requirements-dev.txt). The standalone training entrypoint is `python -m detection.train`.
+
+Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
+
+## Open the Web UI
+
+The local review app lives in [`ui/`](ui/README.md). From the repository root, with Python 3.11:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate        # macOS / Linux
+pip install -r ui/requirements.txt -r requirements-ml.txt
+uvicorn ui.server:app --host 127.0.0.1 --port 8765
+```
+
+Open http://127.0.0.1:8765. Browser-safety notes and the same launch commands are in [ui/README.md](ui/README.md). Score billing leads, then export ranked review leads as CSV or JSON.
+
+Results are leads for review, not findings of fraud. Never report anyone based only on this tool.
 
 If you'd rather start with pretrained models, download [`medicaid_v29.ubj`](https://github.com/data1493/fraudforge/releases) (General Medicaid) and [`hospice_v29_clean.ubj`](https://github.com/data1493/fraudforge/releases) (Hospice) from the [GitHub Releases](https://github.com/data1493/fraudforge/releases) page, place them in a git-ignored folder like `data/models/`, and run:
 
@@ -144,7 +169,10 @@ The modules under [`detection/`](detection/) handle loading claims, computing ro
 | Path | What it covers |
 |---|---|
 | [docs/DATA_DOWNLOAD.md](docs/DATA_DOWNLOAD.md) | Official public HHS, CMS, LEIE, and NPPES downloads, plus train commands and GitHub Release model files |
+| [ui/README.md](ui/README.md) | Local Web UI: install, launch, and browser-safety notes |
+| [requirements.txt](requirements.txt) | Core install, including PyYAML for `list`, `scan`, and `export` |
 | [requirements-ml.txt](requirements-ml.txt) | XGBoost, pandas, and related detection extras |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to add a billing-code profile |
 | [config/fraud_types/](config/fraud_types/) | The 14 billing-code profiles used by `list` and `scan` |
 | [detection/](detection/) | Scoring, features, native models, synthetic sample, training script, and the CLI |
 | [gnn/](gnn/README.md) | Scrubbed 2-layer GraphSAGE reference and the synthetic CPU demo |
@@ -175,7 +203,7 @@ Government data (OIG LEIE, NPPES, CMS) isn't included in this repository and isn
 
 This repository includes an optional GraphSAGE graph explorer and H200 kit. It is not part of pytest or CI.
 
-Start with the CPU demo in [gnn/README.md](gnn/README.md), which trains on a synthetic graph. Its dependencies live in `requirements-gnn.txt`, kept separate from the core installs (`requirements-ml.txt` and `requirements-dev.txt`).
+Start with the CPU demo in [gnn/README.md](gnn/README.md), which trains on a synthetic graph. Its dependencies live in `requirements-gnn.txt`, kept separate from the core installs (`requirements.txt`, `requirements-ml.txt`, `ui/requirements.txt`, and `requirements-dev.txt`).
 
 GPU requirements belong in `gnn/gpu/cuda124.txt`, decoupled from core SQL and XGBoost installs. Launch notes are in [gnn/gpu/README.md](gnn/gpu/README.md), and H200 run notes are in [gnn/H200_NOTES.md](gnn/H200_NOTES.md).
 
@@ -185,4 +213,4 @@ Results are a software check on generated data. They are not findings about any 
 
 ## Use it, fork it, build on it
 
-FraudForge is open source under the MIT license, and it's yours to poke at. Clone it, run the synthetic demo, train your own `.ubj` models, add new billing-code profiles, or fork the detection engine and take it further. Just keep one rule intact: results are leads for review, not findings of fraud. Never report anyone based only on this tool.
+FraudForge is open source under the MIT license, and it's yours to poke at. Clone it, run the synthetic demo, train your own `.ubj` models, add new billing-code profiles (see [CONTRIBUTING.md](CONTRIBUTING.md)), or fork the detection engine and take it further. Just keep one rule intact: results are leads for review, not findings of fraud. Never report anyone based only on this tool.

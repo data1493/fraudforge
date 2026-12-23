@@ -1,0 +1,6 @@
+# Core detection install. Listing, scanning, and CSV/JSON export need PyYAML
+# to read config/fraud_types/*.yaml. Training and scoring also need
+# requirements-ml.txt. pytest needs ui/requirements.txt and requirements-dev.txt.
+# Install with:
+#   pip install -r requirements.txt -r requirements-ml.txt -r ui/requirements.txt -r requirements-dev.txt
+pyyaml>=6.0
