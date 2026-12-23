@@ -12,5 +12,13 @@ cd "$(dirname "$0")/.."
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-1}"
 export KMP_DUPLICATE_LIB_OK="${KMP_DUPLICATE_LIB_OK:-TRUE}"
-PY="${PYTHON:-python3}"
+
+# Prefer an explicit PYTHON, then the active venv interpreter, then python3.
+if [ -n "${PYTHON:-}" ]; then
+  PY="${PYTHON}"
+elif [ -n "${VIRTUAL_ENV:-}" ] && [ -x "${VIRTUAL_ENV}/bin/python" ]; then
+  PY="${VIRTUAL_ENV}/bin/python"
+else
+  PY="python3"
+fi
 exec "$PY" -m gnn.demo "$@"
